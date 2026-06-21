@@ -19,6 +19,13 @@ Code and datasets of **TimeCAP: Learning to Contextualize, Augment, and Predict 
 Start from [docs/README.md](docs/README.md) for workspace-specific notes, and use
 [experiments/README.md](experiments/README.md) as the staging area for new ideas.
 
+## Quick Start
+
+1. Review [docs/README.md](docs/README.md) for the workspace map and reproduction notes.
+2. Install encoder-specific dependencies from `encoder/requirements.txt` before running encoder experiments.
+3. Keep new experiment notes, configs, and lightweight scripts under `experiments/`; store generated outputs under `artifacts/`.
+4. Treat model weights, cached arrays, and raw generated outputs as local artifacts rather than GitHub-tracked files.
+
 ## Time Series Datasets
 We release seven time series datasets from three different domains, which can be found [here](dataset). 
 
