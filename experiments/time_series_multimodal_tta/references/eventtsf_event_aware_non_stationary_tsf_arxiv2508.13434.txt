@@ -1,0 +1,1630 @@
+
+
+--- PAGE 1 ---
+EVENTTSF: Event-Aware Non-Stationary Time Series Forecasting
+Yunfeng Ge1,2, Ming Jin1∗, Yiji Zhao3, Hongyan Li2,
+Bo Du1, Chang Xu4, Shirui Pan1∗
+1Griffith University, Australia2Xidian University, China
+3Yunnan University, China4Microsoft Research Asia, China
+Abstract
+Time series forecasting is vital in diverse sec-
+tors such as energy and transportation, where non-
+stationary dynamics are deeply intertwined with
+external events in other modalities such as texts.
+However, incorporating natural language-based ex-
+ternal events to improve non-stationary forecast-
+ing remains largely unexplored, as most approaches
+still rely on a single modality, resulting in lim-
+ited contextual knowledge and model underper-
+formance. Enabling fine-grained multimodal in-
+teractions between temporal and textual data is
+challenged by two fundamental issues: (1) the
+gap in modeling interactions among discrete ex-
+ternal events and continuous time series in a uni-
+fied framework; (2) classical uniform diffusion
+timestep ignores event-induced non-stationary vari-
+ability, leading to imbalanced denoising difficulty
+across diffusion stages. In this work, we pro-
+pose event-aware non-stationary time series fore-
+casting (EVENTTSF), an autoregressive diffusion
+framework that integrates historical time series and
+textual events via step-wise diffusion. To miti-
+gate the imbalanced denoising difficulty of uni-
+form timestep sampling, EVENTTSF uses an event-
+aware flow-matching timestep conditioned on event
+semantics. Extensive experiments on 7 synthetic
+and real-world datasets show that EVENTTSF out-
+performs 12 non-stationary time series forecasting
+baselines, achieving average gains of41.3%in
+probabilistic forecasting and27.5%in determinis-
+tic forecasting across all evaluation metrics.
+1 Introduction
+Time series forecasting is critical in sectors such as en-
+ergy, transportation, and meteorology [Lianget al., 2024c ],
+where accurate forecasting enables effective decision mak-
+ing and resource management. However, real-world fore-
+casting faces longstanding challenges due to non-stationarity
+and distribution shifts [Box and Jenkins, 1976 ], where
+∗Correspondence to Ming Jin (mingjinedu@gmail.com) and
+Shirui Pan (s.pan@griffith.edu.au).
+GroundTruthEventTSFw/o event-aware
+TimeSeries
+(a)
+…
+ObservationNoise Noise
+❄
+🔥
+ 🔥
+Noise
+🔥
+❄
+Forecasting
+Events(b)            
+Gap
+Time Series
+Events
+(c)
+…
+Figure 1:Motivation.Events induce distribution shifts.(a)Event-
+unaware forecasting degrades.(b)Events induce distinct temporal
+distributions.(c)EVENTTSF jointly models events and time series.
+the underlying time series distribution changes over time.
+While recent advances, including normalization techniques
+(e.g., RevIN [Kimet al., 2021 ]), model decomposition
+(e.g., Koopa [Liuet al., 2023b ]), and online learning (e.g.,
+OneNet [Wenet al., 2023 ]), have partially addressed these
+issues, they typically operate on a single modality,overlook-
+ing that the change is entangled with external events from
+other modalities, particularly texts. This leaves valuable
+contextual knowledge largely unexploited, resulting in lim-
+ited forecasting performance as evidenced in Figure 1 (a).
+The distinct segment-wise temporal distributions triggered by
+event type in Figure 1 (b) highlight the need for event-aware
+forecasting. To capture interactions between discrete textual
+events and continuous time series, we propose EVENTTSF,
+an autoregressive generative architecture (Figure 1 (c)).
+In many real-world systems, upcoming events such as holi-
+days or planned promotions are known in advance of the fore-
+cast horizon, providing actionable exogenous priors to antic-
+ipate distribution shifts that cannot be inferred from histori-
+cal observations alone. Recent efforts have explored multi-
+modal integration for time series forecasting using large lan-
+guage models via exogenous information and agentic inter-
+actions [Qiuet al., 2026; Jianget al., 2025 ]. However, these
+methods struggle to model non-stationarity driven by evolv-
+ing temporal dynamics and complex event interactions.First,
+existing methods utilize general and coarse-grained textual
+context for forecasting [Zhanget al., 2025b ], but struggle to
+capture fine-grained event-induced distribution shifts.Sec-
+ond, existing approaches rely on a deterministic event rep-
+resentation and produce point forecasts, limiting their ability
+arXiv:2508.13434v2  [cs.LG]  10 May 2026
+
+
+--- PAGE 2 ---
+to model event-induced uncertainty under non-stationary set-
+tings. Recent advances in flow matching and autoregressive
+generation offer some promising tools for event-aware fore-
+casting [Lipmanet al., 2022; Liuet al., 2022a ].
+However, two key challenges remain unresolved for multi-
+modal event-aware forecasting:❶Fine-grained temporal-
+event interaction. Existing methods [Narasimhanet al.,
+2024a] rely on static global “meta context”, which fails to
+synchronize and align fine-grained discrete events with con-
+tinuous time series at the segment level. In contrast, model-
+ing fine-grained temporal and event interactions helps cap-
+ture cascading and lagged dependencies between time se-
+ries and event dynamics. Specifically, aligning chronologi-
+cally ordered discrete event segments with the fixed-length
+time series windows enables step-wise event–series interac-
+tion, rather than conditioning on a single global context.❷
+Event-agnostic timestep sampling. Current diffusion-based
+time series forecasting models [Yeet al., 2025; Yuan and
+Qiao, 2024] typically sample diffusion timesteps from a fixed
+uniform distribution. However, uniform sampling can skew
+denoising difficulty across diffusion stages, undermining sta-
+bility. Denoising difficulty is closely tied to the signal-to-
+noise ratio (SNR) of the denoiser’s learning target [Choiet
+al., 2022]. External events can induce non-stationary shifts
+in magnitude and variance, yielding heterogeneous SNR and
+thus varied event-dependent denoising difficulty. Conse-
+quently, event-agnostic uniform timestep sampling cannot
+adapt to event-dependent dynamics, leading to imbalanced
+training difficulty and unstable denoiser optimization.
+To address these challenges, we propose EVENTTSF, a
+diffusion-based autoregressive architecture for event-aware
+non-stationary time series forecasting. EVENTTSF jointly
+models historical time series and textual events to gener-
+ate probabilistic forecasts under non-stationary dynamics,
+maintaining a learnable multimodal hidden state at each step
+and incrementally incorporating event information. To mit-
+igate event-agnostic uniform diffusion timestep sampling,
+we introduce an event-aware mechanism that learns an
+event-conditioned reparameterization, mapping a base uni-
+form sample to an event-dependent timestep via learnable
+distribution parameterized by event-conditioned networks.
+This adaptive sampling strategy balances denoising difficulty
+across diffusion stages. The implementation code is avail-
+able1. Our key contributions are summarized as follows:
+•Paradigm Reformulation. We formulate event-aware
+non-stationary time series forecasting as a paradigm that
+incorporates multimodal event information to better ad-
+dress distribution shifts in real-world forecasting.
+•Methodological Innovation. We develop EVENTTSF,
+an autoregressive diffusion model that enables fine-
+grained event–series alignment and mitigates denoising
+imbalance via event-aware timestep sampling.
+•Superior Performance. EVENTTSF consistently im-
+proves forecasting performance across diverse scenar-
+ios, improving probabilistic forecasting by41.3%and
+deterministic forecasting by27.5%on average overall.
+1https://github.com/WinfredGe/EventTSF
+2 Definition
+Given a univariate time seriesX 1:L ={x l}L
+l=1 of lengthL,
+we define a set ofNchronologically ordered fine-grained
+textual event embeddingsC={c 1,c 2, . . . ,cs, . . . ,cN }.
+Each event embeddingc s corresponds to an aligned non-
+overlapping consistent time segmentx s ={x l}js
+l=is
+⊂X 1:L,
+wherei s andj s denote the start and end timestamps of
+event segments. The multimodal time series datasets is de-
+fined asD={(x s,c s)}N
+s=1, satisfying the constraints: (1)SN
+s=1 xs ⊆X 1:L(complete coverage), and (2)x s ∩x s′ =∅
+for alls̸=s ′(non-overlapping segments).
+We address event-aware non-stationary time series fore-
+casting, where the underlying time series distribution exhibits
+event-conditioned shifts across different event categories,
+P(X |c i)̸=P(X |c j),ifc i ̸=c j.
+Givenphistorical time series and event pairsH x =
+{xl}s
+l=s−p+1 andH c ={c l}s
+l=s−p+1, andqfuture event
+descriptionsF c ={c l}s+q
+l=s+1, the objective is to fore-
+cast the followingqfuture time series predictions ˆFx =
+Gθ(Hx,H c,F c), where ˆFx is the estimatedF x ={x l}s+q
+s+1;
+Gθ denotes an event-aware forecasting model that captures
+non-stationary dynamics conditioned on external events.
+3 Methodology
+As shown in Figure 2, we introduce EVENTTSF, an au-
+toregressive diffusion architecture designed for event-aware
+non-stationary time series forecasting. EVENTTSF addresses
+events and time series synchronization and joint modeling.
+EVENTTSF integrates event-aware diffusion timestep, allow-
+ing event information to modulate the denoising process.
+3.1 Multimodal Autoregressive Diffusion
+Event Synchronization. Discrete events often exert influ-
+ence on continuous time series in real-world forecasting.
+For example, traffic demand often surges during public cel-
+ebrations; network bandwidth usage can spike during highly
+anticipated live broadcasts; and product sales rise during
+planned promotional campaigns. However, due to the lack of
+an effective joint representation, continuous time series and
+stochastic discrete events have been studied as two separate
+research topics: time series and temporal point process. To
+bridge this modality gap, we propose event synchronization,
+which constructs a unified event-series representation under
+a shared temporal granularity. Specifically, as illustrated in
+the left part of Figure 2, we partition the time series into non-
+overlapping segmentx s. according to selected window size,
+and align each segment with an event embeddingc s that oc-
+curs within the same interval. If no event occurs in a segment
+window, we assign aNULLevent. Synchronized event–time
+series pairsD={(x s,c s)}N
+s=1 are then used as inputs to
+our autoregressive diffusion model. Specifically, this model
+is trained on the synchronized multimodal segments produced
+by the forward flow matching process in Section 3.2.
+Autoregressive Diffusion. The integration of autoregressive
+modeling and diffusion processes has proven effective for
+temporal data modeling [Chenet al., 2024 ]. We design an
+
+
+--- PAGE 3 ---
+SNR
+Synchronize& ForwardAutoregressive Diffusion
+❄
+🔥
+🔥
+…(Forecasting)
+𝑸
+Diffusion Transformer
+Cross Attention
+𝑲,𝑽
+𝑲,𝑽     𝑸 …
+Timestep t
+𝑍!
+(Forecasting)(Observation)
+✕(T-1)
+✕(T-1)
+✕(T-1)
+Diffusion Transformer
+Time
+Value
+TextEmbedding
+Event-Aware Timestep  
+Timestep t
+t=ϕ	(t̂,    )
+Windowing
+Time
+:
+:
+:
+:NULL
+Timestep t
+Synchronized Series with Events
+ 𝑡"
+𝑡#
+𝑡$𝑡%
+𝑡"𝑡#
+𝑡%
+SNR=t#𝜎𝐱∣			#(1−t)#𝜎)#
+𝑡̂"𝑡̂#
+𝑡̂$𝑡̂%
+𝑍*+" 𝑍*
+ℳ!
+Flow Matching
+FlowMatching
+FlowMatching t=ϕ	(t̂,	   )SNR|
+SNR|
+Forward Process
+Cross Attention
+Figure 2: Overview of EVENTTSF.(Left)Continuous time series is synchronized with discrete events via fixed-length windowing. The
+forward diffusion process injects noise with event-aware timestep.(Middle)An autoregressive diffusion architecture jointly models events
+and time series. At each step, it conditions on observed time series history and aligned event embedding, and progressively denoising future
+segments in an autoregressive manner.(Right)Since SNR characterizes denoising difficulty and varies across events, we replace uniform
+timestep sampling by reparameterizing the uniformly sampled base timestep ˆtinto an event-aware timestept=ϕ( ˆt,c).
+autoregressive diffusion model EVENTTSF for event-aware
+time series forecasting tasks, as illustrated in the middle of
+Figure 2. This model regards the probabilistic time series
+forecasting as an autoregressive fine-grained segments gen-
+eration. Specifically, the model generates the segementsx s
+at forecasting stepsvia a conditional diffusion denoising
+process. This denoising is initialized by a latent stateZ h
+that summarizes historical time series and event observations.
+The hidden stateZ s is updated at each step in an autoregres-
+sive manner through interactions with temporal segments and
+event semantics across the forecasting horizon.
+During the training stage, we autoregressively optimize
+a flow-matching denoiserM θ conditioned on latent state
+Zs−1, noised time series segmentsx t
+s, event-aware diffu-
+sion timestept, and textual event embeddingc s encoded by
+a frozen OpenAItext-embedding-3model. Specifically, at
+each autoregressive stepsand diffusion timestept, the flow
+matching denoiser learns the velocity fieldv t
+s and updated
+latent stateZ s fromv t
+s,Z s =M θ(Zs−1,x t
+s,c s, t)condi-
+tioned on the latent stateZ s−1 and the event representation
+cs. The denoiserM θ is shared across all autoregressive steps,
+while step specific dynamics are captured through the evolv-
+ing latent stateZ s and event representationc s. This design
+enables fine-grained relationship modeling between synchro-
+nized temporal patterns and event semantics. The detailed
+training procedure is summarized in Algorithm 1.
+During the inference stage, we first compute the histori-
+cal stateZ h from the clean historical time seriesH x and the
+corresponding historical eventsH c, which is denoted in Sec-
+tion 2. During forecasting, the historical stateZ h serves as
+the initial stateZ 0. At each autoregressive steps, the model
+takes a noise inputn s and an exogenous eventc s to gener-
+ate the denoised segmentx s via the learned flow matching
+denoiserM θ(Zs−1,n s,c s, t), coupled with an ODE solver.
+The complete architecture of the denoiser is provided in Ap-
+pendix B.1, and the sampling procedure is detailed in Al-
+gorithm 2. Overall, EVENTTSF autoregressively incorpo-
+rates dynamic event descriptions, enabling flexible and event-
+aware forecasting in evolving environments.
+3.2 Flow Matching with Event-Aware Timestep
+Flow Matching. We use the flow matching[Liuet al., 2022a;
+Geet al., 2025 ] to jointly train textual events and time series.
+As illustrated in the left part of Figure 2, the forward diffu-
+sion process injects noise according to an event-aware diffu-
+sion timestept. At each autoregressive stepsand diffusion
+timestept∈[0,1], flow matching constructs data trajecto-
+ries that transform samples from a simple prior distribution
+p(x0
+s)∼ N(0,I)into the target data distributionp(x 1
+s). An
+optimal transport path, realized through Rectified Flow [Liu
+et al., 2022a], guides this transformation process:
+xt
+s = (1−t)x 0
+s +tx 1
+s.(1)
+The instantaneous velocity vector field along this pathvt
+s with
+respect to diffusion timesteptis given by:
+vt
+s = dxt
+s
+dt =x 1
+s −x 0
+s.(2)
+A neural networkv θ(xt
+s,Z s−1,c s, t)approximates the tar-
+get vector fieldv t
+s. To enhance generation quality,v θ is de-
+signed to integrate the conditional information[Lipmanet al.,
+2022]. In our settings, this conditional information includes
+the historical stateZ s−1 of the time series and the textual con-
+ditionc s. During sampling, the model generates ˆx1
+s by first
+sampling noisex 0
+s ∼ N(0,I)and then solving the learned
+velocity fieldv θ via a numerical ODE solver.
+Event-Aware Timestep. Real-world time series exhibit
+event-dependent dynamics, and different events can induce
+distinct signal magnitudes and variances, leading to hetero-
+geneous denoising difficulty. Denoising difficulty is closely
+tied to theSNRof the denoiser’s learning target [Choiet
+al., 2022]; accordingly, we quantify denoising difficulty via
+SNR. Under the standard noise injection in Equation 1, the
+SNRat diffusion timesteptis given by:
+SNR(t;c) =
+t2σ2
+x|c
+(1−t) 2σ2n
+,(3)
+whereσ 2
+x|c andσ 2
+n denote the variances of the clean signal
+and noise, respectively. Notably,σ 2
+x|c can vary across event
+
+
+--- PAGE 4 ---
+Algorithm 1Training
+Require:Training samples(x s,c s); number of time series
+and event pairs per sampleS; learnable initial stateZ 0;
+flow matching modelM θ; the learnable event-aware
+reparameterization functionϕ; learning rateη; optimal
+transport pathOT; Uniform distributionU(0,1).
+1:Initialize predicted velocity set ˆV ← {}.
+2:Initialize groundtruth velocity setV ← {}.
+3:fors= 1, . . . , Sdo
+4:Sample ˆt∼ U(0,1)
+5:t←ϕ( ˆt,c s)
+6:Definex t
+s =OT(x s, t)andv t
+s = dxt
+s
+dt
+7:Union Update(Z s,ˆ vt
+s) =M θ(Zs−1,x t
+s,c s, t)
+8:V ← V ∪ {v t
+s}
+9: ˆV ← ˆV ∪ {ˆ vt
+s}
+10:end for
+11:L=MSE(V, ˆV)
+12:θ←θ−η∇ θL
+conditions, implying that the effective denoising difficulty at
+the sametmay differ under different events.
+However, the diffusion timesteptis typically sampled
+from a condition-agnostic distribution, such as uniform dis-
+tributiont∼ U(0,1). Such uniform sampling fails to al-
+locate denoising difficulty appropriately; it ignores event-
+induced heterogeneity, resulting in uneven difficulty alloca-
+tion for the denoiser learning. As illustrated in the right
+panel of Figure 2,SNRvaries nonlinearly with the diffusion
+timesteptincrease, indicating that denoising difficulty varies
+nonlinearly across different diffusion stages. Moreover, the
+timestep–SNRcurve is event-dependent, resulting in hetero-
+geneous denoising difficulty under different event conditions.
+To address these issues, we reparameterize uniformly sam-
+pled base timestep via an event-conditioned mapping, such
+that the effective denoising difficulty is more evenly allo-
+cated in an event-modulated manner. Specifically, we map
+a base timestep ˆt∈[0,1]drawn from a Uniform distribution
+ˆt∼ U(0,1)into an event-adaptive timestept∈[0,1], whose
+distribution follows a Beta lawt|c∼Beta(α(c), β(c)):
+t=ϕ( ˆt,c) =F −1
+Beta(α(c),β(c))(ˆt),(4)
+whereϕis the event-aware reparameterization function pa-
+rameterized byΘ, andF −1
+α,β(·)is the inverse cumulative dis-
+tribution function of a Beta distribution with parametersα
+andβ. This design ensures: (i)t∈[0,1], (ii)ϕis strictly
+monotone increasing in ˆt, preserving the intrinsic ordering of
+diffusion steps, and (iii) the mapping shape can be flexibly
+adjusted through(α, β)to realize condition-dependent adap-
+tive schedules.
+The Beta distribution parameters are predicted from the
+event representationcvia two lightweight linear networks,
+fΘα andg Θβ , followed bysoftplus(·)activation:
+α(c) = softplus
+ 
+fΘα(c)
+
++ϵ,
+β(c) = softplus
+ 
+gΘβ(c)
+
++ϵ, (5)
+Algorithm 2Sampling (Forecasting)
+Require:Initial stateZ 0; flow matching model
+Mθ;reparameterization functionϕ; historicalptime
+series and event pairs(H x,H c); evolving event sequence
+{cs}q
+s=p+1 =F c; Gaussian distributionN(0,I);
+total number of denoising stepsTand its incremental
+∆ˆt = 1
+T .
+1:Initialize forecasting set ˆX ← {}.
+2:fors= 1, . . . , pdo
+3:(Z s, ) =M θ(Zs−1,x s,c s, t= 1)
+4:end for
+5:fors=p+ 1, . . . , qdo
+6:n 0
+s ∼ N(0,I)
+7:fort= ∆ ˆt,2∆ ˆt, . . . ,1do
+8:∆ t ←ϕ(t−∆ ˆt,c s)
+9:(Z s,ˆ v∆t
+s ) =M θ(Zs−1,n ∆t
+s ,c s, t)
+10:n t
+s ←n ∆t
+s +ODE(ˆ v∆t
+s ,∆ t)▷Refinement
+11:end for
+12:ˆ x s ←n 1
+s
+13: ˆX ← ˆX ∪ {ˆ xs}
+14:end for
+15:return ˆX
+wheref Θα(·)andg Θβ(·)denote two separate lightweight
+learnable linear networks parameterized byΘ α andΘ β, re-
+spectively;softplus(·)enforcesα(c), β(c)>0; andϵ >0
+is a small constant added for numerical stability. By condi-
+tioningα(c), β(c)on the event representationc, the model
+adapts timestep conditioned on heterogeneous event seman-
+tics, thereby modulating the denoising process and enabling
+event-specific restoration dynamics for the denoising targets.
+4 Experiments
+We evaluate the performance of EVENTTSF and address core
+research questions. Experiments are conducted on 7 datasets
+spanning 12 models. Configurations follow NsDiff [Yeet al.,
+2025] and standard TSF protocols [Wuet al., 2023 ]. Results
+are averaged over three independent runs.
+•RQ1: How effectively does EVENTTSF forecast non-
+stationary multimodal data in both deterministic and
+probabilistic settings?
+•RQ2: When baselines can access event data, can they
+achieve performance comparable to EVENTTSF?
+•RQ3: How effective are the components, textual event
+conditioning and event-aware timestep in enhancing the
+method’s performance?
+•RQ4: How does EVENTTSF’s training efficiency com-
+pare to baselines and across forecasting horizons?
+•RQ5: What insights can be gained from visualizations
+with vs. without events?
+4.1 Experimental Settings
+Datasets. The experiments are evaluated on one synthetic
+dataset and six real-world datasets spanning traffic, weather
+and atmospheric physics sector. These include Synthetic
+
+
+--- PAGE 5 ---
+Method Metric Synthetic Atmosphere Traffic Temperature–Rainfall Avg.
+Physics Public News Houston San Fran. New York
+CSDI
+CRPS 0.5769 1.3840 0.4359 0.4471 0.5742 0.5986 0.8201 0.6910
+WQL 0.3174 0.7452 0.2341 0.2445 0.3149 0.3274 0.4509 0.3763
+MAE 0.8901 2.1477 0.7623 0.6585 0.8165 0.8905 1.1509 1.0452
+TimeDiff
+CRPS 0.6718 1.3876 0.6179 0.4977 0.8092 0.7194 1.0869 0.8272
+WQL 0.3380 0.7475 0.3111 0.2509 0.4067 0.3618 0.5456 0.4231
+MAE 0.6858 2.1343 0.6320 0.5114 0.8233 0.7335 1.1012 0.9459
+TMDM
+CRPS 0.1842 1.6422 0.2796 0.3059 0.5500 0.5532 0.6857 0.6001
+WQL 0.0983 0.8233 0.1393 0.2012 0.2978 0.2987 0.3723 0.3187
+MAE 0.2899 1.6568 0.3598 0.4480 0.7297 0.7305 0.9258 0.7344
+NsDiff
+CRPS 0.2101 1.2933 0.2825 0.4516 0.4924 0.6588 0.4585 0.5496
+WQL 0.1131 0.6794 0.1406 0.3680 0.2769 0.2785 0.3612 0.3168
+MAE 0.2657 1.5355 0.3508 0.6199 0.7015 0.6836 0.9451 0.7289
+DiffusionTS
+CRPS 0.6211 0.7151 0.5401 0.4437 0.6065 0.5453 0.8363 0.6154
+WQL 0.3361 1.1631 0.2377 0.2388 0.3273 0.2938 0.4470 0.4348
+MAE 0.8818 3.8218 0.5930 0.5988 0.8280 0.7314 1.1070 1.2231
+EVENTTSF
+CRPS0.0776 0.2857 0.1908 0.2943 0.2670 0.5183 0.2895 0.2747
+WQL0.0395 0.1464 0.1006 0.1561 0.1405 0.2702 0.1532 0.1438
+MAE0.0812 0.3544 0.2314 0.3561 0.3178 0.5869 0.3500 0.3254
+Table 1: Probabilistic forecasting results on seven event-aware datasets. We report CRPS↓, WQL↓, and MAE↓(lower is better) for each
+dataset, and the final column summarizes the average performance across datasets. Best results are highlighted inbold.
+Dataset, Atmospheric Physics-Weather Events Dataset, Traf-
+fic–Public Events Dataset [Lianget al., 2024a ], Tempera-
+ture–Rainfall Events Dataset [Leeet al., 2025a ] and Traf-
+fic–News Events Dataset[Wanget al., 2024a]. More Detailed
+descriptions are provided in the Appendix A.1.
+Evaluation Metrics. We use comprehensive metrics for
+different forecasting tasks. Fordeterministic forecasting,
+we use Mean Squared Error (MSE), Mean Absolute Error
+(MAE) and Root Mean Squared Error (RMSE) for evaluation.
+Forprobabilistic forecasting, we evaluate performance using
+Continuous Ranked Probability Score (CRPS) and Weighted
+Quantile Loss (WQL), and report MAE for point summaries.
+Baselines. To evaluate EVENTTSF’s effectiveness, we
+benchmark it against probabilistic diffusion forecasting mod-
+els and deterministic deep time series forecasting models. For
+the probabilistic diffusion forecasting models, CSDI [Tashiro
+et al., 2021], TimeDiff [Shen and Kwok, 2023 ], TMDM [Li
+et al., 2024b], DiffusionTS [Yuan and Qiao, 2024], and NsD-
+iff [Yeet al., 2025 ] are included. For the deterministic deep
+time series forecasting, we include representative models, in-
+cluding iTransformer [Liuet al., 2023a ], Koopa [Liuet al.,
+2023b], NSTransformer [Liuet al., 2022b ], PatchTST [Nieet
+al., 2022], TimesNet [Wuet al., 2023 ], and other used base-
+lines. NsDiff [Yeet al., 2025 ], Koopa [Liuet al., 2023b ],
+and NSTransformer [Liuet al., 2022b ] are designed for the
+non-stationary time series forecasting.
+4.2 Performance Comparison on Probabilistic and
+Deterministic Forecasting (RQ1)
+EVENTTSF achieves superior performance across both de-
+terministic and probabilistic forecasting tasks. Table 1
+compares probabilistic forecasting performance across seven
+datasets using CRPS, WQL, and average MAE, where lower
+values indicate better performance. The results highlight
+EVENTTSF’s superior performance across diverse event-
+aware forecasting settings, with average improvements of
+41.3% and 27.5% across all datasets and metrics for proba-
+bilistic and deterministic forecasting, respectively. Specifi-
+cally, EVENTTSF delivers notable gains, lowering the CRPS
+on the Synthetic dataset from TMDM’s0.1842to0.0776, a
+58.4% improvement, and reducing the CRPS on the Atmo-
+sphere Physics dataset from DiffusionTS’s0.7151to0.2857,
+a 65.1% improvement. Table 2 reports deterministic fore-
+casting results across datasets. On the Synthetic dataset,
+EVENTTSF achieves an MAE of0.0812, an74.1%reduction
+from Autoformer’s0.3141; on the averaged dataset results,
+EVENTTSF achieves an RMSE of0.5846, denoting a35.8%
+reduction from DLinear’s0.9088. Deterministic forecasting
+models perform competitively on the Traffic–News dataset,
+where the limited contextual relevance of long-form, low-
+information textual event representations significantly weak-
+ens the effectiveness of event-aware forecasting, as further
+discussed in Appendix A.1 and Appendix A.2.
+4.3 Event-Enhanced Baseline Performance (RQ2 )
+Most existing baselines cannot natively incorporate external
+textual events; therefore, we augment both probabilistic and
+deterministic baselines with the aligned event embeddings for
+a fairer evaluation. For probabilistic forecasting baselines,
+we replace the denoiser’s transformer block with the cross-
+former block to enable event-conditioned cross-attention. For
+deterministic forecasting baselines, we linearly project event
+
+
+--- PAGE 6 ---
+Method Metric Synthetic Atmosphere Traffic Temperature–Rainfall Avg.
+Physics Public News Houston San Fran. New York
+Autoformer
+MAE 0.3141 2.0739 0.4296 0.3536 0.7127 0.7011 0.9930 0.7969
+MSE 0.2612 6.5844 0.5258 0.2144 0.8194 0.8168 1.5016 1.5319
+RMSE 0.5161 2.5656 0.7294 0.4673 0.9062 0.9043 1.2215 1.0443
+DLinear
+MAE 0.3614 1.4269 0.4262 0.3165 0.7277 0.6016 0.9305 0.6844
+MSE 0.3022 3.5741 0.5786 0.1641 0.7980 0.5992 1.1781 1.0278
+RMSE 0.5493 1.8910 0.7617 0.4054 0.8943 0.7748 1.0852 0.9088
+iTransformer
+MAE 0.3821 1.5398 0.4419 0.3136 0.7239 0.6275 0.9420 0.7101
+MSE 0.3244 4.2576 0.6249 0.1657 0.8524 0.6970 1.3635 1.1836
+RMSE 0.5705 2.0634 0.7909 0.4067 0.9231 0.8358 1.1689 0.9656
+Koopa
+MAE 0.3233 1.6498 0.41610.30570.7226 0.6189 0.8582 0.6992
+MSE 0.2680 5.2355 0.52850.16400.8509 0.6462 1.1296 1.2604
+RMSE 0.5188 2.2884 0.72710.40540.9227 0.7852 1.0635 0.9587
+NSTransformer
+MAE 0.3261 1.7127 0.4569 0.3626 0.7698 0.6878 0.9752 0.7559
+MSE 0.2762 5.7245 0.6027 0.2198 0.9331 0.7514 1.3522 1.4086
+RMSE 0.5256 2.3902 0.7763 0.4672 0.9695 0.8677 1.1627 1.0227
+PatchTST
+MAE 0.3228 1.8450 0.4029 0.3371 0.7743 0.6456 0.9150 0.7490
+MSE 0.2614 5.7711 0.4693 0.1985 0.9516 0.7223 1.2445 1.3741
+RMSE 0.5118 2.4012 0.6890 0.4457 0.9750 0.8492 1.1135 0.9979
+TimesNet
+MAE 0.3181 1.5708 0.4283 0.3263 0.7159 0.6367 0.9269 0.7033
+MSE 0.2633 4.4105 0.5914 0.1861 0.8446 0.7087 1.3148 1.1885
+RMSE 0.5132 2.1030 0.7699 0.4321 0.9187 0.8462 1.1496 0.9618
+EVENTTSF
+MAE0.0812 0.3544 0.23140.35610.3500 0.3178 0.5869 0.3254
+MSE0.0235 0.3668 0.22430.39360.3512 0.3202 1.1526 0.4046
+RMSE0.1535 0.6056 0.47360.62730.5926 0.5659 1.0736 0.5846
+Table 2: Deterministic forecasting results on seven event-aware datasets. We report MAE↓, MSE↓, and RMSE↓(lower is better) for each
+dataset, and the last column summarizes the average performance across datasets. Best results are highlighted inbold.
+0.0 0.2 0.4 0.6 0.8
+CRPS↓
+TMDM
+NsDiff
+DiffusionTS
+EventTSF
+  0.53
+  0.52
+  0.59
+  0.27
+  0.60
+  0.55
+  0.62
+  0.37
+0.0 0.2 0.4 0.6 0.8
+MAE↓
+DLinear
+Koopa
+PatchTST
+EventTSF
+  0.59
+  0.63
+  0.60
+  0.33
+  0.68
+  0.70
+  0.75
+  0.49
+W/o event W/ event
+Figure 3: Baselines with Event Insert. (Left) Probabilistic
+forecasting(CRPS↓); (Right)Deterministic forecasting (MAE↓)
+embeddings into input embedding space and add them to the
+input tokens as a residual conditioning signal.
+As reported in Fig. 3, incorporating events consistently im-
+proves the performance of both probabilistic and determin-
+istic baselines. Even with event access, all baselines remain
+substantially inferior to EVENTTSF. For probabilistic fore-
+casting, incorporating event information yields a CRPS re-
+duction of0.07for TMDM, corresponding to an11.7%rel-
+ative improvement. In comparison, EVENTTSF achieves a
+larger CRPS reduction of0.10, translating to a27.1%im-
+provement. For deterministic forecasting, under the MAE
+metric, EVENTTSF with textual event conditioning consis-
+CRPS WQL MSE0.0
+0.1
+0.2
+0.3
+0.4
+Temp.-New York
+CRPS WQL MSE0.00
+0.05
+0.10
+0.15
+0.20
+0.25
+0.30 Traffic-Public
+CRPS WQL MSE0.0
+0.1
+0.2
+0.3
+0.4
+0.5
+Traffic-News
+W/o Event Uni Timestep Full
+Figure 4: Ablation. Evaluating textual events and event-aware dif-
+fusion timestep against the full model.
+tently outperforms the other event-augmented baselines, de-
+livering an average gain of0.28corresponding to an45.9%
+relative improvement. Overall, even with the textual event
+access, none of the event-enhanced baselines achieves per-
+formance comparable to EVENTTSF. This indicates that in-
+jecting event embeddings simply is insufficient to exploiting
+event information and achieve event-aware modeling.
+4.4 Ablation Study (RQ3 )
+Figure 4 reports ablation results across three datasets under
+three experiment configurations and evaluated with three met-
+rics. Removing textual events causes performance degrada-
+tion: WQL increases10.71%on the Temperature–New York
+
+
+--- PAGE 7 ---
+/uni00000014/uni00000013/uni00000015/uni00000013 /uni00000015/uni00000013/uni00000013/uni00000016/uni00000013/uni00000013/uni00000016/uni00000013 /uni00000018/uni00000013 /uni00000014/uni00000013/uni00000013 
+/uni00000037/uni00000055/uni00000044/uni0000004c/uni00000051/uni0000004c/uni00000051/uni0000004a/uni00000003/uni00000057/uni0000004c/uni00000050/uni00000048/uni00000003/uni0000000b/uni00000056/uni00000012/uni00000048/uni00000053/uni00000052/uni00000046/uni0000004b/uni0000000c
+/uni00000013/uni00000011/uni00000014
+/uni00000013/uni00000011/uni00000015
+/uni00000013/uni00000011/uni00000016
+/uni00000013/uni00000011/uni00000017
+/uni00000013/uni00000011/uni00000018
+/uni00000013/uni00000011/uni00000019/uni00000024/uni00000059/uni00000048/uni00000055/uni00000044/uni0000004a/uni00000048/uni00000003/uni00000030/uni00000024/uni00000028
+/uni00000024/uni00000058/uni00000057/uni00000052/uni00000049/uni00000052/uni00000055/uni00000050/uni00000048/uni00000055
+/uni0000004c/uni00000037/uni00000055/uni00000044/uni00000051/uni00000056/uni00000049/uni00000052/uni00000055/uni00000050/uni00000048/uni00000055/uni00000027/uni0000004f/uni0000004c/uni00000051/uni00000048/uni00000044/uni00000055
+/uni00000033/uni00000044/uni00000057/uni00000046/uni0000004b/uni00000037/uni00000036/uni00000037/uni00000037/uni0000004c/uni00000050/uni00000048/uni00000056/uni00000031/uni00000048/uni00000057/uni0000002e/uni00000052/uni00000052/uni00000053/uni00000044
+/uni00000031/uni00000036/uni00000049/uni00000052/uni00000055/uni00000050/uni00000048/uni00000055
+/uni00000028/uni00000059/uni00000048/uni00000051/uni00000057/uni00000037/uni00000036/uni00000029
+/uni00000026/uni00000036/uni00000027/uni0000002c
+/uni00000037/uni0000004c/uni00000050/uni00000048/uni00000027/uni0000004c/uni00000049/uni00000049
+/uni00000031/uni00000036/uni00000027/uni0000004c/uni00000049/uni00000049 /uni00000037/uni00000030/uni00000027/uni00000030
+/uni00000027/uni0000004c/uni00000049/uni00000049/uni00000058/uni00000056/uni0000004c/uni00000052/uni00000051/uni00000037/uni00000036
+/uni00000037/uni00000055/uni00000044/uni0000004c/uni00000051/uni0000004c/uni00000051/uni0000004a/uni00000003/uni00000037/uni0000004c/uni00000050/uni00000048/uni00000003
+/uni00000026/uni00000052/uni00000050/uni00000053/uni00000044/uni00000055/uni0000004c/uni00000056/uni00000052/uni00000051
+/uni00000017/uni0000001b/uni0000001c/uni00000019/uni00000014/uni00000017/uni00000017/uni00000014/uni0000001c/uni00000015/uni00000015/uni00000017/uni00000013/uni00000015/uni0000001b/uni0000001b
+/uni0000002b/uni00000052/uni00000055/uni0000004c/uni0000005d/uni00000052/uni00000051
+/uni00000014/uni00000013
+/uni00000015/uni00000013
+/uni00000016/uni00000013
+/uni00000017/uni00000013
+/uni00000018/uni00000013/uni00000037/uni00000055/uni00000044/uni0000004c/uni00000051/uni0000004c/uni00000051/uni0000004a/uni00000003/uni00000057/uni0000004c/uni00000050/uni00000048/uni00000003/uni0000000b/uni00000056/uni00000012/uni00000048/uni00000053/uni00000052/uni00000046/uni0000004b/uni0000000c
+/uni00000031/uni00000036/uni00000049/uni00000052/uni00000055/uni00000050/uni00000048/uni00000055 
+/uni00000031/uni00000056/uni00000027/uni0000004c/uni00000049/uni00000049
+/uni00000028/uni00000059/uni00000048/uni00000051/uni00000057/uni00000037/uni00000036/uni00000029
+/uni00000037/uni00000055/uni00000044/uni0000004c/uni00000051/uni0000004c/uni00000051/uni0000004a/uni00000003/uni00000037/uni0000004c/uni00000050/uni00000048/uni00000003
+/uni00000059/uni00000056/uni00000011/uni00000003/uni0000002b/uni00000052/uni00000055/uni0000004c/uni0000005d/uni00000052/uni00000051
+Figure 5: Training Efficiency.(Left)Training time vs. MAE.
+(Right)Training time scalability with horizon length.
+events dataset. Moreover, replacing classical uniform diffu-
+sion timestep sampling with event-aware diffusion timestep
+yields consistent gains, reducing CRPS by9.21%, WQL by
+12.50%, and MSE by10.42%. Additional detailed experi-
+mental on the effectiveness of event-aware diffusion timestep
+sampling are provided in Appendix B.2. Overall, the re-
+sults consistently confirm the necessity of each component,
+demonstrating that the complete architecture is essential for
+event-aware non-stationary time series forecasting.
+4.5 Efficiency Analysis (RQ4 )
+Figure 5 analyzes training efficiency across forecasting mod-
+els and scalability with horizon lengths. EVENTTSF achieves
+the shortest training time and lowest forecasting error across
+all datasets. It shows1.13×faster training and4.85×lower
+forecasting error versus the second-best baseline on the Syn-
+thetic dataset. NSTransformer shows linear training time
+growth with horizon length, while NsDiff maintains consis-
+tently high training time across all horizons. In contrast,
+EVENTTSF achieves both lower training time and sublinear
+growth with increasing horizons. Because it generates fore-
+casts segment-wise rather than point-wise. Results confirm
+method’s superior efficiency in event-aware non-stationary
+forecasting, benefiting long-horizon scenarios.
+4.6 Event-Aware Forecasting Visualization (RQ5 )
+Figure 6 illustrates event-aware forecasting visualization on
+the Synthetic and Traffic-Public datasets. Textual event in-
+corporation significantly improves accuracy. On the Syn-
+thetic dataset, the event-aware model accurately captures
+abrupt transitions while the event-unaware model produces
+smoothed responses. On the Traffic-Public dataset, event
+information improves the alignment with ground truth un-
+der noisy conditions, although improvements are more pro-
+nounced on the synthetic data. Results demonstrate that event
+information provides essential semantic cues for precise fore-
+casting across both synthetic dataset and real-world dataset.
+5 Related Work
+5.1 Non-stationary Time Series Forecasting
+Non-stationarity challenges time series forecasting; deep
+learning tackles it through normalization, model design, and
+learning theory.(I) Normalization pluginsare designed
+from time domains [Kimet al., 2021; Fanet al., 2023 ]
+and frequency domains [Yeet al., 2024; Liuet al., 2025b ].
+(II) Modelsinclude tailored architectures [Liuet al., 2024b;
+-168 t0 +191
+1
+0
+1
+Synthetic (Event-aware)
+-168 t0 +191
+1
+0
+1
+Synthetic (Event-unaware)
+-168 t0 +191
+1
+0
+1
+Traffic (Event-aware)
+-168 t0 +191
+1
+0
+1
+Traffic (Event-unaware)
+Context Ground Truth Mean Forecasting Range
+Figure 6: Visualization of event-aware forecasting on the Synthetic
+and Traffic–Public datasets. External events improve accuracy.
+Liuet al., 2022b ], such as frequency decompositions and sta-
+tistical decompositions [Yiet al., 2023; Luoet al., 2025;
+Geet al., 2024 ], and dynamic system modeling [Liuet
+al., 2023b; Wanget al., 2022 ].(III) Learning-theoretic
+approacheshandle distribution shifts via domain gener-
+ation [Liuet al., 2024a ], adaptation [Kimet al., 2025;
+Liet al., 2022 ], and online learning [Wenet al., 2023;
+Zhanet al., 2025 ]. However, incorporating external modal-
+ity for non-stationary time series forecasting remains largely
+unexplored.
+5.2 Multimodal for Time series Forecasting
+Incorporating textual information into time series forecast-
+ing has gained attention across finance, traffic, and power
+systems [Xuet al., 2021a; Lianget al., 2024a; Lianet al.,
+2026; Baiet al., 2024 ], showing promise in early LLM-
+based forecasting [Xue and Salim, 2023; Jinet al., 2024 ].
+Subsequently,verious fusion methods have emerged explor-
+ing model architecture [Xuet al., 2024 ], learning strate-
+gies [Liuet al., 2025a ], and benchmarks [Williamset al.,
+2024]. Recently, retrieval-augmented [Jianget al., 2025;
+Zhanget al., 2025a ], reasoning [Guanet al., 2026 ], and
+agent-based systems [Leeet al., 2025a; Wanget al., 2024a ]
+leverage LLMs’ contextual analysis capabilities. However,
+these approaches rely heavily on LLMs for modality fusion,
+potentially limiting their generative expressiveness. Autore-
+gressive diffusion architectures offer probabilistic forecasting
+capabilities while supporting textual conditioning. Combin-
+ing autoregressive mechanisms with diffusion modeling re-
+mains unexplored for event-aware time series forecasting.
+6 Conclusion
+This work pioneers the integration of external multimodal
+knowledge to tackle non-stationarity in time series forecast-
+ing. EVENTTSF captures fine-grained time series and event
+interactions via an autoregressive diffusion architecture with
+event-aware timestep. This novel architecture addresses the
+gap in synchronizing and modeling discrete event and contin-
+uous time series. Event-aware timestep reallocate timesteps
+conditioned on the event so that the denoiser sees a more bal-
+anced difficulty distribution across diffusion stages. Exten-
+sive experiments on 12 baselines show its effectiveness and
+highlight EVENTTSF as a flexible paradigm for incorporat-
+ing heterogeneous event semantics into temporal modeling.
+Success in modeling cross-modal non-stationary dynamics
+opens up a direction for non-stationary time series analysis.
+
+
+--- PAGE 8 ---
+References
+[Baiet al., 2024 ] Yun Bai, Simon Camal, and Andrea Mi-
+chiorri. News and load: A quantitative exploration of nat-
+ural language processing applications for forecasting day-
+ahead electricity system demand.IEEE Transactions on
+Power Systems, 39:6222–6234, 2024.
+[Box and Jenkins, 1976] George EP Box and Gwilym M
+Jenkins. Time series analysis. forecasting and control.
+Holden-Day Series in Time Series Analysis, 1976.
+[Chenet al., 2024 ] Boyuan Chen, Diego Mart´ı Mons´o, Yilun
+Du, Max Simchowitz, Russ Tedrake, and Vincent Sitz-
+mann. Diffusion forcing: Next-token prediction meets
+full-sequence diffusion.Advances in Neural Information
+Processing Systems, 37:24081–24125, 2024.
+[Choiet al., 2022 ] Jooyoung Choi, Jungbeom Lee, Chaehun
+Shin, Sungwon Kim, Hyunwoo Kim, and Sungroh Yoon.
+Perception prioritized training of diffusion models. In
+CVPR, pages 11472–11481, 2022.
+[Duanet al., 2022 ] Yitong Duan, Lei Wang, Qizhong Zhang,
+and Jian Li. Factorvae: A probabilistic dynamic fac-
+tor model based on variational autoencoder for predicting
+cross-sectional stock returns. InProceedings of the AAAI
+conference on artificial intelligence, volume 36, pages
+4468–4476, 2022.
+[Emamiet al., 2023 ] Hajar Emami, Xuan-Hong Dang,
+Yousaf Shah, and Petros Zerfos. Modality-aware trans-
+former for financial time series forecasting.arXiv preprint
+arXiv:2310.01232, 2023.
+[Fanet al., 2023 ] Wei Fan, Pengyang Wang, Dongkun
+Wang, Dongjie Wang, Yuanchun Zhou, and Yanjie Fu.
+Dish-ts: a general paradigm for alleviating distribution
+shift in time series forecasting. InAAAI, volume 37, pages
+7522–7529, 2023.
+[Geet al., 2024 ] Yunfeng Ge, Yingxin Zhang, Keyi Shi, and
+Hongyan Li. A moment cross predictor for non-stationary
+mobile traffic forecasting. InICCC, pages 2059–2064.
+IEEE, 2024.
+[Geet al., 2025 ] Yunfeng Ge, Jiawei Li, Yiji Zhao, Haomin
+Wen, Zhao Li, Meikang Qiu, Hongyan Li, Ming Jin,
+and Shirui Pan. T2s: high-resolution time series gener-
+ation with text-to-series diffusion models. InIJCAI, pages
+5208–5216, 2025.
+[Guanet al., 2026 ] Tong Guan, Zijie Meng, Dianqi Li, Shiyu
+Wang, Chao-Han Huck Yang, Qingsong Wen, Zuozhu
+Liu, Sabato Marco Siniscalchi, Ming Jin, and Shirui Pan.
+Timeomni-1: Incentivizing complex reasoning with time
+series in large language models. InICLR, 2026.
+[Jianget al., 2025 ] Yushan Jiang, Wenchao Yu, Geon Lee,
+Dongjin Song, Kijung Shin, Wei Cheng, Yanchi Liu,
+and Haifeng Chen. Explainable multi-modal time se-
+ries prediction with llm-in-the-loop.arXiv preprint
+arXiv:2503.01013, 2025.
+[Jinet al., 2024 ] Ming Jin, Yifan Zhang, Wei Chen, Kexin
+Zhang, Yuxuan Liang, Bin Yang, Jindong Wang, Shirui
+Pan, and Qingsong Wen. Position: What can large lan-
+guage models tell us about time series analysis. InICML.
+MLResearchPress, 2024.
+[Kimet al., 2021 ] Taesung Kim, Jinhee Kim, Yunwon Tae,
+Cheonbok Park, Jang-Ho Choi, and Jaegul Choo. Re-
+versible instance normalization for accurate time-series
+forecasting against distribution shift. InICLR, 2021.
+[Kimet al., 2025 ] HyunGi Kim, Siwon Kim, Jisoo Mok, and
+Sungroh Yoon. Battling the non-stationarity in time series
+forecasting via test-time adaptation. InAAAI, volume 39,
+pages 17868–17876, 2025.
+[Leeet al., 2025a ] Geon Lee, Wenchao Yu, Kijung Shin,
+Wei Cheng, and Haifeng Chen. Timecap: Learning to con-
+textualize, augment, and predict time series events with
+large language model agents. InAAAI, volume 39, pages
+18082–18090, 2025.
+[Leeet al., 2025b ] Geon Lee, Wenchao Yu, Kijung Shin,
+Wei Cheng, and Haifeng Chen. Timecap: Learning to con-
+textualize, augment, and predict time series events with
+large language model agents. InProceedings of the AAAI
+Conference on Artificial Intelligence, volume 39, pages
+18082–18090, 2025.
+[Liet al., 2022 ] Wendi Li, Xiao Yang, Weiqing Liu, Yingce
+Xia, and Jiang Bian. Ddg-da: Data distribution genera-
+tion for predictable concept drift adaptation. InAAAI, vol-
+ume 36, pages 4092–4100, 2022.
+[Liet al., 2024a ] Junjie Li, Yang Liu, Weiqing Liu, Shikai
+Fang, Lewen Wang, Chang Xu, and Jiang Bian. Mars:
+a financial market simulation engine powered by genera-
+tive foundation model.arXiv preprint arXiv:2409.07486,
+2024.
+[Liet al., 2024b ] Yuxin Li, Wenchao Chen, Xinyue Hu,
+Bo Chen, Mingyuan Zhou, et al. Transformer-modulated
+diffusion models for probabilistic multivariate time series
+forecasting. InICLR, 2024.
+[Lianet al., 2026 ] Xinglin Lian, Yu Zheng, Yan Liu, Fan
+Zhou, Chunlei Peng, and Xinbo Gao. Contextual masking
+distillation for network traffic anomaly detection.IEEE
+Transactions on Information Forensics and Security, 2026.
+[Lianget al., 2024a ] Yuebing Liang, Yichao Liu, Xiaohan
+Wang, and Zhan Zhao. Exploring large language models
+for human mobility prediction under public events.Com-
+puters, Environment and Urban Systems, 112:102153,
+2024.
+[Lianget al., 2024b ] Yuebing Liang, Yichao Liu, Xiaohan
+Wang, and Zhan Zhao. Exploring large language models
+for human mobility prediction under public events.Com-
+puters, Environment and Urban Systems, 112:102153,
+2024.
+[Lianget al., 2024c ] Yuxuan Liang, Haomin Wen, Yuqi Nie,
+Yushan Jiang, Ming Jin, Dongjin Song, Shirui Pan, and
+Qingsong Wen. Foundation models for time series anal-
+ysis: A tutorial and survey. InKDD, pages 6555–6565,
+2024.
+
+
+--- PAGE 9 ---
+[Lipmanet al., 2022 ] Yaron Lipman, Ricky TQ Chen, Heli
+Ben-Hamu, Maximilian Nickel, and Matt Le. Flow
+matching for generative modeling.arXiv preprint
+arXiv:2210.02747, 2022.
+[Liu and Jia, 2025] Zian Liu and Renjun Jia. Llm4fts: En-
+hancing large language models for financial time series
+prediction.arXiv preprint arXiv:2505.02880, 2025.
+[Liuet al., 2018 ] Qikai Liu, Xiang Cheng, Sen Su, and
+Shuguang Zhu. Hierarchical complementary attention net-
+work for predicting stock price movements with news. In
+Proceedings of the 27th ACM International Conference
+on Information and Knowledge Management, pages 1603–
+1606, 2018.
+[Liuet al., 2022a ] Xingchao Liu, Chengyue Gong, and
+Qiang Liu. Flow straight and fast: Learning to gener-
+ate and transfer data with rectified flow.arXiv preprint
+arXiv:2209.03003, 2022.
+[Liuet al., 2022b ] Yong Liu, Haixu Wu, Jianmin Wang, and
+Mingsheng Long. Non-stationary transformers: Explor-
+ing the stationarity in time series forecasting.Advances
+in neural information processing systems, 35:9881–9893,
+2022.
+[Liuet al., 2023a ] Yong Liu, Tengge Hu, Haoran Zhang,
+Haixu Wu, Shiyu Wang, Lintao Ma, and Mingsheng
+Long. itransformer: Inverted transformers are effective for
+time series forecasting.arXiv preprint arXiv:2310.06625,
+2023.
+[Liuet al., 2023b ] Yong Liu, Chenyu Li, Jianmin Wang, and
+Mingsheng Long. Koopa: Learning non-stationary time
+series dynamics with koopman predictors.Advances in
+neural information processing systems, 36:12271–12290,
+2023.
+[Liuet al., 2024a ] Haoxin Liu, Harshavardhan Kamarthi,
+Lingkai Kong, Zhiyuan Zhao, Chao Zhang, and B Aditya
+Prakash. Time-series forecasting for out-of-distribution
+generalization using invariant learning.arXiv preprint
+arXiv:2406.09130, 2024.
+[Liuet al., 2024b ] Peiyuan Liu, Beiliang Wu, Yifan Hu,
+Naiqi Li, Tao Dai, Jigang Bao, and Shu-tao Xia. Time-
+bridge: Non-stationarity matters for long-term time series
+forecasting.arXiv preprint arXiv:2410.04442, 2024.
+[Liuet al., 2025a ] Peiyuan Liu, Hang Guo, Tao Dai, Naiqi
+Li, Jigang Bao, Xudong Ren, Yong Jiang, and Shu-Tao
+Xia. Calf: Aligning llms for time series forecasting
+via cross-modal fine-tuning. InAAAI, volume 39, pages
+18915–18923, 2025.
+[Liuet al., 2025b ] Qinglong Liu, Cong Xu, Wenhao Jiang,
+Kaixuan Wang, Lin Ma, and Haifeng Li. Timestacker: A
+novel framework with multilevel observation for capturing
+nonstationary patterns in time series forecasting. InICML,
+2025.
+[Luoet al., 2025 ] Yuxiao Luo, Songming Zhang, Ziyu Lyu,
+and Yuhan Hu. Tfdnet: Time–frequency enhanced decom-
+posed network for long-term time series forecasting.Pat-
+tern Recognition, 162:111412, 2025.
+[Narasimhanet al., 2024a ] Sai Shankar Narasimhan, Shub-
+hankar Agarwal, Oguzhan Akcin, Sujay Sanghavi, and
+Sandeep Chinchali. Time weaver: A conditional time se-
+ries generation model.arXiv preprint arXiv:2403.02682,
+2024.
+[Narasimhanet al., 2024b ] Sai Shankar Narasimhan, Shub-
+hankar Agarwal, Oguzhan Akcin, Sujay Sanghavi, and
+Sandeep Chinchali. Time weaver: A conditional time se-
+ries generation model.arXiv preprint arXiv:2403.02682,
+2024.
+[Nieet al., 2022 ] Yuqi Nie, Nam H Nguyen, Phanwadee
+Sinthong, and Jayant Kalagnanam. A time series is worth
+64 words: Long-term forecasting with transformers.arXiv
+preprint arXiv:2211.14730, 2022.
+[Nieet al., 2024 ] Yuqi Nie, Yaxuan Kong, Xiaowen Dong,
+John M Mulvey, H Vincent Poor, Qingsong Wen, and Ste-
+fan Zohren. A survey of large language models for fi-
+nancial applications: Progress, prospects and challenges.
+arXiv preprint arXiv:2406.11903, 2024.
+[Qiuet al., 2026 ] Xiangfei Qiu, Yuhan Zhu, Zhengyu Li,
+Xingjian Wu, Bin Yang, and Jilin Hu. Dag: A dual corre-
+lation network for time series forecasting with exogenous
+variables. InICML, 2026.
+[Ronnebergeret al., 2015 ] Olaf Ronneberger, Philipp Fis-
+cher, and Thomas Brox. U-net: Convolutional networks
+for biomedical image segmentation. InInternational
+Conference on Medical image computing and computer-
+assisted intervention, pages 234–241. Springer, 2015.
+[Shen and Kwok, 2023] Lifeng Shen and James Kwok. Non-
+autoregressive conditional diffusion models for time series
+prediction. InICML, pages 31016–31029. PMLR, 2023.
+[Tashiroet al., 2021 ] Yusuke Tashiro, Jiaming Song, Yang
+Song, and Stefano Ermon. Csdi: Conditional score-
+based diffusion models for probabilistic time series im-
+putation.Advances in neural information processing sys-
+tems, 34:24804–24816, 2021.
+[Wanget al., 2021 ] Zhicheng Wang, Biwei Huang, Shikui
+Tu, Kun Zhang, and Lei Xu. Deeptrader: a deep reinforce-
+ment learning approach for risk-return balanced portfolio
+management with market conditions embedding. InPro-
+ceedings of the AAAI conference on artificial intelligence,
+volume 35, pages 643–650, 2021.
+[Wanget al., 2022 ] Rui Wang, Yihe Dong, Sercan ¨O Arik,
+and Rose Yu. Koopman neural forecaster for time se-
+ries with temporal distribution shifts.arXiv preprint
+arXiv:2210.03675, 2022.
+[Wanget al., 2024a ] Xinlei Wang, Maike Feng, Jing Qiu,
+Jinjin Gu, and Junhua Zhao. From news to forecast: Inte-
+grating event analysis in llm-based time series forecasting
+with reflection.Advances in Neural Information Process-
+ing Systems, 37:58118–58153, 2024.
+[Wanget al., 2024b ] Xinlei Wang, Maike Feng, Jing Qiu,
+Jinjin Gu, and Junhua Zhao. From news to forecast: Inte-
+grating event analysis in llm-based time series forecasting
+with reflection.Advances in Neural Information Process-
+ing Systems, 37:58118–58153, 2024.
+
+
+--- PAGE 10 ---
+[Wenet al., 2023 ] Qingsong Wen, Weiqi Chen, Liang Sun,
+Zhang Zhang, Liang Wang, Rong Jin, Tieniu Tan, et al.
+Onenet: Enhancing time series forecasting models under
+concept drift by online ensembling.Advances in Neural
+Information Processing Systems, 36:69949–69980, 2023.
+[Williamset al., 2024 ] Andrew Robert Williams, Arjun
+Ashok, ´Etienne Marcotte, Valentina Zantedeschi, Jithen-
+daraa Subramanian, Roland Riachi, James Requeima,
+Alexandre Lacoste, Irina Rish, Nicolas Chapados, et al.
+Context is key: A benchmark for forecasting with essen-
+tial textual information.arXiv preprint arXiv:2410.18959,
+2024.
+[Wuet al., 2023 ] Haixu Wu, Tengge Hu, Yong Liu, Hang
+Zhou, Jianmin Wang, and Mingsheng Long. Timesnet:
+Temporal 2d-variation modeling for general time series
+analysis. InICLR, 2023.
+[Xiaet al., 2024 ] Haochong Xia, Shuo Sun, Xinrun Wang,
+and Bo An. Market-gan: Adding control to financial mar-
+ket data generation with semantic context. InProceed-
+ings of the AAAI Conference on Artificial Intelligence, vol-
+ume 38, pages 15996–16004, 2024.
+[Xiaoet al., 2025 ] Mengxi Xiao, Zihao Jiang, Lingfei Qian,
+Zhengyu Chen, Yueru He, Yijing Xu, Yuecheng Jiang,
+Dong Li, Ruey-Ling Weng, Min Peng, et al. Retrieval-
+augmented large language models for financial time series
+forecasting.arXiv preprint arXiv:2502.05878, 2025.
+[Xuet al., 2021a ] Wentao Xu, Weiqing Liu, Chang Xu,
+Jiang Bian, Jian Yin, and Tie-Yan Liu. Rest: Relational
+event-driven stock trend forecasting. InWWW, pages 1–
+10, 2021.
+[Xuet al., 2021b ] Wentao Xu, Weiqing Liu, Chang Xu,
+Jiang Bian, Jian Yin, and Tie-Yan Liu. Rest: Relational
+event-driven stock trend forecasting. InProceedings of the
+web conference 2021, pages 1–10, 2021.
+[Xuet al., 2024 ] Zhijian Xu, Yuxuan Bian, Jianyuan Zhong,
+Xiangyu Wen, and Qiang Xu. Beyond trend and period-
+icity: Guiding time series forecasting with textual cues.
+arXiv e-prints, pages arXiv–2405, 2024.
+[Xue and Salim, 2023] Hao Xue and Flora D Salim. Prompt-
+cast: A new prompt-based learning paradigm for time se-
+ries forecasting.IEEE Transactions on Knowledge and
+Data Engineering, 36:6851–6864, 2023.
+[Yanget al., 2025 ] Chen Yang, Jingyuan Wang, Xiaohan
+Jiang, and Junjie Wu. Learning universal multi-level mar-
+ket irrationality factors to improve stock return forecast-
+ing.arXiv preprint arXiv:2502.04737, 2025.
+[Yeet al., 2024 ] Weiwei Ye, Songgaojun Deng, Qiaosha
+Zou, and Ning Gui. Frequency adaptive normalization for
+non-stationary time series forecasting.Advances in Neural
+Information Processing Systems, 37:31350–31379, 2024.
+[Yeet al., 2025 ] Weiwei Ye, Zhuopeng Xu, and Ning Gui.
+Non-stationary diffusion for probabilistic time series fore-
+casting.arXiv preprint arXiv:2505.04278, 2025.
+[Yiet al., 2023 ] Kun Yi, Qi Zhang, Wei Fan, Shoujin Wang,
+Pengyang Wang, Hui He, Ning An, Defu Lian, Long-
+bing Cao, and Zhendong Niu. Frequency-domain mlps
+are more effective learners in time series forecasting.
+Advances in Neural Information Processing Systems,
+36:76656–76679, 2023.
+[Yuan and Qiao, 2024] Xinyu Yuan and Yan Qiao.
+Diffusion-ts: Interpretable diffusion for general time
+series generation.arXiv preprint arXiv:2403.01742, 2024.
+[Zhanet al., 2025 ] Tianxiang Zhan, Ming Jin, Yuanpeng He,
+Yuxuan Liang, Yong Deng, and Shirui Pan. Continuous
+evolution pool: Taming recurring concept drift in online
+time series forecasting.arXiv preprint arXiv:2506.14790,
+2025.
+[Zhanget al., 2025a ] Huanyu Zhang, Chang Xu, Yi-Fan
+Zhang, Zhang Zhang, Liang Wang, and Jiang Bian.
+Timeraf: Retrieval-augmented foundation model for zero-
+shot time series forecasting.IEEE Transactions on Knowl-
+edge and Data Engineering, 2025.
+[Zhanget al., 2025b ] Xiyuan Zhang, Boran Han, Haoyang
+Fang, Abdul Fatir Ansari, Shuai Zhang, Danielle C Mad-
+dix, Cuixiong Hu, Andrew Gordon Wilson, Michael W
+Mahoney, Hao Wang, et al. Does multimodality lead
+to better time series forecasting?arXiv preprint
+arXiv:2506.21611, 2025.
+[Zhanget al., 2025c ] Yang Zhang, Wenbo Yang, Jun Wang,
+Qiang Ma, and Jie Xiong. Camef: Causal-augmented
+multi-modality event-driven financial forecasting by inte-
+grating time series patterns and salient macroeconomic an-
+nouncements.arXiv preprint arXiv:2502.04592, 2025.
+A Datasets
+A.1 Detailed Dataset Descriptions
+Seven datasets are used to evaluate EVENTTSF, including
+one synthetic dataset and Six real-world datasets. Statistical
+descriptions of the multimodal event-aware datasets are pre-
+sented in Table 3, while the event embedding spaces for each
+dataset are visualize in Figure 8. All datasets are publicly
+available, and the construction methods are described below:
+Synthetic Dataset. To assess EVENTTSF’s event-aware ca-
+pabilities, we construct a synthetic dataset to simulate how
+events manifest as shifts in time series patterns. It includes
+four waveform types: “sinusoidal, triangular, sawtooth, and
+near-square waves”. Each waveform is perturbed with vary-
+ing noise to mimic realistic signals. Segments are annotated
+with a brief description, such as “sine wave,” “triangle wave
+with noise,” or “sawtooth wave with spikes.” The textual
+component is obtained by first prompting GPT-4o to describe
+each waveform segment, followed by embedding generation
+using OpenAI’stext-embedding-3. These paired time
+series and textual embeddings form a comprehensive syn-
+thetic dataset. As shown in Table 3, the Synthetic Dataset
+comprises a balanced number of samples with an average de-
+scription length of 2.14 words. As shown in Figure 8, the t-
+SNE visualization of the text embeddings reveals a clear sep-
+aration in the embedding space, demonstrating the dataset’s
+effectiveness in simulating multimodal event scenarios.
+
+
+--- PAGE 11 ---
+Atmospheric Physics–Weather Events Dataset. This
+dataset pairs atmospheric measurements from the Beutenberg
+weather station (Jena, Germany) with natural language de-
+scriptions from a local meteorological service. These descrip-
+tions cover various aspects of the weather, including cloud
+conditions such as broken clouds, partly sunny skies, and
+passing clouds, as well as perceived comfort levels and rel-
+ative humidity. These descriptions are then embedded into
+vector representations using OpenAI’s text embedding model
+and aligned with 10-minute resolution time series. For the
+time series modality, Vapor Pressure Deficit is used as the
+primary signal, capturing air dryness and correlating with the
+textual attributes. As shown in Table 3, the Atmospheric
+Physics–Weather Events Dataset has the second largest num-
+ber of samples and exhibits the finest sampling rate. The
+average event description length is 3.64 words. Due to the
+presence of both discrete and continuous attributes, event
+types are not easily categorized. Nevertheless, the t-SNE plot
+in Figure 8 shows distinct clusters, revealing latent seman-
+tic structure. This dataset offers a fine-grained, multimodal
+benchmark for event-aware forecasting.
+Traffic–Public Events Dataset. Following the methodology
+in [Lianget al., 2024b ], this dataset captures how regional
+traffic is influenced by public events. We collect hourly green
+taxi drop-off data near the Barclays Center (NYC) from Jan-
+uary to June 2015, alongside official event schedules from
+the same period. Each event description is aligned with time
+series segments where traffic is expected to be impacted.
+For non-event periods, we assign aNULLevent to maintain
+modality alignment. As shown in Table 3, the Traffic–Public
+Events Dataset contains the fewest samples, with an average
+description length of 4.21 words, mainly reflecting full event
+names. Since events are unconstrained and belong to an open
+set, categorical statistics are not provided. Nevertheless, Fig-
+ure 8 shows that despite variations in textual embeddings, the
+t-SNE visualization reveals several well-defined clusters in
+the center, indicating that the latent representations of event-
+related segments exhibit meaningful separability.
+Temperature–Rainfall Events Dataset [Leeet al., 2025b ].
+The Temperature–Rainfall Dataset comprises hourly temper-
+ature time series data collected over a five-year period from
+several major U.S. cities, including New York, San Francisco,
+and Houston, accompanied by binary rainfall event labels.
+These labels indicate the presence or absence of rainfall at
+each time step. As shown in Table 3, the textual event de-
+scriptions are limited to a single token, eitherTRUEorFALSE,
+reflecting the binary nature of the rainfall labels. These bi-
+nary values are directly encoded as textual event embeddings
+using simple one-hot encoding. Consequently, as illustrated
+in Figure 8, the t-SNE visualization of the embedding space
+reveals two separated binary clusters, corresponding to the
+binary event categories. This separation is consistent illus-
+trated across all three cities, demonstrating the coherence of
+the textual embeddings despite geographic variation.
+Traffic-News Events Dataset [Wanget al., 2024b ]. The
+Traffic–News Events Dataset [Wanget al., 2024b ] pairs traf-
+fic load records with textual news events. Traffic news con-
+tains that a broad range of external factors, including holi-
+days, weather conditions, and other impactful occurrences.
+Figure 7: Example of a textual event, illustrating excessive verbosity
+and weak correlation with the traffic series.
+As shown in Table 3, this dataset features the longest textual
+descriptions among all datasets, with an average length of 280
+words per event. The textual embeddings are generated us-
+ing OpenAI’stext-embedding-3model. The event em-
+bedding space is visualized in Figure 8. Despite the richness
+of the content, the embeddings exhibit weakly differentiated
+clusters. This suggests that long news descriptions may dilute
+core event semantics. This lack of semantic compactness in
+embedding space poses challenges in event-aware modeling.
+A.2 Case Study of the Traffic-News Events Dataset
+The Traffic–News Events Dataset yields suboptimal perfor-
+mance in the main experiments, which can be primarily at-
+tributed to limitations in the quality and structure of its tex-
+tual modality. To quantitatively assess the contribution of
+textual information to forecasting accuracy, we introduce the
+∆VJ-FTSDmetric, as detailed in Appendix A.3. As shown
+in Figure 7, approximately87.3%of the event descriptions
+consist of background news content that lacks direct rele-
+vance to the corresponding time series behavior. Such re-
+dundancy impairs the ability to establish clear temporal and
+semantic alignment between textual events and time series
+segments. Furthermore, the OpenAItext-embedding-3
+model fails to produce semantically coherent clusters for
+these background reports, as illustrated in Figure 8. This ob-
+servation suggests a lack of structure in the resulting embed-
+ding space, which introduces additional challenges for mod-
+els attempting to exploit these embeddings for downstream
+forecasting tasks. Consequently, these findings highlight that
+the informativeness and interrelation of textual events are piv-
+otal for event-aware forecasting. The inclusion of textual data
+alone does not guarantee performance gains; rather, the utility
+of such data depends on its semantic clarity and its correla-
+tion with the underlying time series dynamics. These findings
+motivate more deliberate dataset design and event annotation
+for event-aware time series modeling.
+A.3 Quantifying Predictability Gains from Textual
+Events
+To rigorously quantify textual events’ contribution to fore-
+casting performance, we propose∆ νJ-FTSD, which mea-
+
+
+--- PAGE 12 ---
+Datasets Synthetic Atmosphere Traffic–Pub. Temp.Houston
+Timestamps26,280 52,743 4,704 45,216
+Frequency24 points per wave 10min hourly hourly
+Duration1095 waves 2014-01 to 2015-01 2015-01 to 2015-06 2012-10 to 2017-11
+Main DomainSynthetic waveform Physics record Traffic Weather
+Auxiliary DomainWaveform description Weather activity Public activity Rainfall activity
+Event Distribution Sin(35.6%):Tri(32.2%)
+Sqr(24%):Saw(8.2%) — — Rain (24.26%)
+Not rain (75.74%)
+Desc. Length2.14 words 3.64 words 4.21 words 1 word
+Datasets Temp.NewYork Temp.SanFran. Traffic–News
+Timestamps45,216 45,216 35,088
+Frequencyhourly hourly 30min
+Duration2012-10 to 2017-11 2012-10 to 2017-11 2019-01 to 2020-12
+Main DomainWeather Weather Traffic
+Auxiliary DomainRainfall activity Rainfall activity Social media activity
+Event Distribution Rain (24.58%)
+Not rain (75.42%)
+Rain (30.94%)
+Not rain (69.06%) —
+Desc. Length1 word 1 word 280.04 words
+Table 3: Statistical comparison of datasets. Time series attributes are reported, including the number of timestamps, data frequency, and
+total duration. The main domain refers to the time series domain; the auxiliary domain refers to the corresponding textual event domain; the
+proportion of event distributions and the average length of event descriptions are also reported.
+Figure 8: Comparison of event embedding space. Across most datasets, textual event embeddings form well-defined clusters, indicating
+semantically distinct and well-separated event representations. In contrast, the Traffic–News dataset exhibits weak clustering and substantial
+overlap among embeddings, suggesting limited semantic separability in its event descriptions.
+
+
+--- PAGE 13 ---
+Synthetic Atmospheric Traffic-Pub. Temp.-Houston Temp.-NewYork Temp.-SanFran. Electricity Traffic-News0.0
+0.5
+1.0
+1.5
+2.0
+2.5
+3.0
+3.5J-FTSD
+0.97
+0.24
+0.04
+2.35
+1.64 1.78
+0.29
+4.19↑
+0.75
+0.18 0.02
+1.54
+1.19
+1.50
+0.27
+6.14↑
+↓22.7%
+Δ:0.22
+↓25.0%Δ:0.06
+↓50.0%Δ:0.02
+↓34.5%
+Δ:0.81
+↓27.4%
+Δ:0.45 ↓15.7%
+Δ:0.28
+↓6.9%Δ:0.02
+Without Event
+With Event
+Figure 9: The∆ VJ-FTSDmetric quantifies predictability gains for
+event-aware non-stationary time series datasets.
+sures the improvement inJ-FTSDwhen incorporating versus
+excluding textual event inputs.J-FTSDevaluates alignment
+between real and generated joint distributions of time series
+and associated metadata [Narasimhanet al., 2024b ], where
+lower values indicate better fidelity.
+LetD r ={(x s,c s)}N
+s=1 denote the ground truth dataset
+withNtime series and textual event pairs, and letD v
+g =
+{(xv
+s,c s)}N
+s=1 be its perturbed version under noise levelν∈
+V, which proxies uncertainty outputs of generative models.
+We define the event-removed versionsD
+′
+r ={(x s,c noise)}
+andD
+′v
+g ={(x v
+s,c noise)}, where event context is replaced
+with noisec noise ∼ N(0,I). Then,
+∆VJ-FTSD= 1
+|V|
+X
+ν∈V
+h
+J-FTSD(D
+′
+r,D
+′v
+g )−J-FTSD(D r,D v
+g)
+i
+(6)
+Figure 9 shows that textual events improve predictive
+alignment across most datasets. However, improvements are
+negative for the Traffic–News Events dataset, consistent with
+the results observed in the main experiments. Dataset analy-
+sis shows that the textual descriptions are excessively redun-
+dant, hindering efficient alignment. See the Appendix A.2 for
+details. Results emphasize that informative and relative tex-
+tual events are crucial for improving multimodal event-aware
+time series forecasting performance.
+B Detailed Design
+B.1 Multimodal U-shaped Diffusion Transformer
+Textual events and temporal dynamics often exhibit repre-
+sentational misalignment, especially when events have multi-
+resolution impacts ranging from coarse-grained trends to fine-
+grained surges. To address this challenge, we propose the
+Multimodal U-shaped Diffusion Transformer (M-U-DiT) in
+Figure 10, inspired by the U-Net model [Ronnebergeret al.,
+2015]. M-U-DiT leverages down-sampling, up-sampling,
+and skip connections to bridge textual event semantics with
+multi-resolution temporal components. M-U-DiT takes cur-
+rent noisy inputx t
+s (orn t
+s during sampling), previous latent
+stateZ s−1, flow matching timestept, and textual condition
+cs, then outputs estimated velocity field and state ˆZs.
+Input. Input processing begins with cross-attention that in-
+tegrates historical informationZ t
+s−1 at diffusion timestept
+and current noisy observationx t
+s, producing enriched repre-
+sentationx (0)
+e as input to the stacked M-U-DiT. Meanwhile,
+diffusion timesteptand textual conditionc s are embedded
+and fused to form conditioning vectorsg ∗ =ϕ ∗(t) + Φ∗(cs),
+!Cross Attention",$
+Cross Attention",$!Updated Mem.Output
+Memory !Input "
+Timestep #
+Condition $+ShortcutDownsampleUpsampleDiffusion Transformer
+(Additional Signals)
+Figure 10: Multimodal U-shaped Diffusion Transformer. Aligns
+events with multi-resolution temporal patterns.
+whereϕ ∗ andΦ ∗ are embedding layers. To match feature di-
+mensions across different M-U-DiT components, global vec-
+tors following this formulationg e,g b, andg d, are used for
+the encoder, bottleneck layer, and decoder, respectively.
+M-U-DiT. We denote thel-th encoder layer asϵ (l)
+e , the sin-
+gle bottleneck layer asϵ b, and thel-th decoder layer asϵ (l)
+d ,
+wherel∈ {1, . . . , M}. Down-sampling and up-sampling
+operations, denoted asDown-samplingandUp-sampling, are
+applied in the encoder and decoder layers.
+M-U-DiT takes the temporal featuresx (0)
+e and global con-
+ditiong ∗ as input, and processes them through the down-
+sampling encoder, a bottleneck layer, and the up-sampling
+decoder. The computation at thel-th down-sampling encoder
+layer is defined as follows:
+˜x(l)
+e =ϵ e(x(l−1)
+e ,g e),(7)
+x(l)
+e =
+(
+Down-sampling
+
+˜ x(l)
+e
+
+, l < M
+˜ x(l)
+e l=M
+.(8)
+The output of theM-th encoding layerx (M)
+e is fed to the
+bottleneck layer as˜ xb. The bottleneck computation isx b =
+ϵb(˜ xb,g b). Following this, the bottleneck outputx b initializes
+the decoder asx (0)
+d =x b. The decoding computation at the
+l-th up-sampling decoder layer is defined as follows:
+˜ x(l)
+d =
+(
+Up-sampling
+
+x(l−1)
+d
+
+, l >1
+x(l−1)
+d l= 1
+,(9)
+x(l)
+d =ϵ d(˜ x(l)
+d +x (l)
+e ,g d).(10)
+Output. The final decoder layer outputx (M)
+d predicts the ve-
+locity field. Updated latent state is derived via cross-attention
+between output and original latent stateZ t
+s−1.
+
+
+--- PAGE 14 ---
+0.0 0.2 0.4 0.6 0.8
+Timestep t
+0.0
+0.2
+0.4
+0.6
+0.8
+1.0Timestep t
+Synthetic
+0.0 0.2 0.4 0.6 0.8
+Timestep t
+Traffic Public
+Uniform Timestep Event1-Aware Timestep Event2-Aware Timestep Event3-Aware Timestep Event4-Aware Timestep
+Figure 11: Learned event-aware diffusion timestep. Visualization
+of the learned timestep reparameterizationt=ϕ( ˆt,c)across event
+categories on Synthetic and Traffic-Public Datasets.
+B.2 Event-Aware Timestep Validity via Learned
+Schedule Visualization
+Figure 11 visualizes the learned event-aware reparameteriza-
+tion from the base uniform timestep index ˆtto the effective
+diffusion timestept, providing direct evidence that our sched-
+uler isevent-dependentrather than event-agnostic. Under the
+same ˆt, the mappingϕ( ˆt,c)redistributes sampling locations
+in a clearly nonlinear transformation, and the resulting curves
+exhibit systematic shape variations across event categories
+within the same dataset. This phenomenon is consistently ob-
+served in both datasets, indicating that the scheduler is being
+reliably modulated by event semantics.
+These learned mappings align with our motivation: event-
+induced shifts in signal magnitude and variance change the
+effective SNR and thus the denoising difficulty even at iden-
+tical nominal timestep. Consequently, a uniform timestep
+schedule can be suboptimal under heterogeneous event con-
+ditions. By learning an event-conditioned reparameteriza-
+tion, the model allocates denoising budget toward difficulty-
+critical stages for each event type, leading to a more balanced
+training signal across diffusion stages. Importantly, this qual-
+itative evidence is consistent with our quantitative ablations,
+where replacing uniform timestep with event-aware timestep
+yields consistent improvements across datasets and metrics,
+supporting the necessity of the event-aware timestep.
+C Training Details
+All experiments are conducted on NVIDIA 4090 GPUs run-
+ning Ubuntu 22.04 LTS with 64GB of system RAM. The soft-
+ware environment are based on Python 3.11.10 and PyTorch
+2.5.0 with CUDA 12.1.1. Complete software and package
+specifications are provided in the code repository.
+Models are trained for a maximum of1000epochs with a
+batch size of64with random seed42,43,44over three times.
+Due to varying sampling granularities across datasets, most
+utilized an input length of168, an output length of92, and
+a segment slice size of24. However, for the Atmospheric
+dataset, the input and output lengths are set to288with a
+segment size of144, while the Traffic News dataset utilized
+an input and output length of192with a segment size of48.
+Early stopping is applied every5epochs with a patience of
+5. Input time series are z-score normalized. We use dynamic
+dropout, linearly decreasing the dropout rate from0.6to0.05
+over training. We employed the AdamW optimizer with an
+initial learning rate2×10 −4 and a weight decay of1×10 −3.
+The optimizer is configured withβ 1 = 0.9andβ 2 = 0.999,
+and the learning rate followed a OneCycleLR schedule. The
+learning rate is warmed up from1×10 −5 to the peak over
+the first 20% of training steps. It then linearly decayed to a
+final value of1×10 −7 over the remaining steps. The flow
+matching training procedure used100sampling steps, while
+the sampling procedure employed50sampling steps. The
+model architecture consists of3encoder layers,1bottleneck
+layer, and3decoder layers. Both downsampling and upsam-
+pling rates are set to2. The historical state dimension is48,
+the hidden dimension is256, the textual embedding dimen-
+sion is128, and the fully connected layer dimension is1024.
+D More Related Work
+In the financial domain, events have been shown to enhance
+forecasting tasks by leveraging deep learning techniques to
+extract sentiment, descriptive, and semantic features from
+textual event data. These methods can be classified into
+four lines, including❶deep learning methods [Liuet al.,
+2018; Emamiet al., 2023 ],❷reinforcement learning meth-
+ods [Wanget al., 2021 ],❸generative methods [Duanet al.,
+2022; Xiaet al., 2024 ], and❹large language model based
+methods [Liu and Jia, 2025; Xiaoet al., 2025; Liet al., 2024a;
+Zhanget al., 2025c; Yanget al., 2025 ]. Deep learning
+methods, such as REST [Xuet al., 2021b ] utilizes a long
+short-term memory network to model the impact of newly
+emerged events on stock price fluctuations, while [Emamiet
+al., 2023 ] introduces a modality-aligned transformer to en-
+code financial time series and event semantics jointly. Re-
+inforcement learning methods, such as DeepTrader [Wang
+et al., 2021 ], incorporate macroeconomic events into trad-
+ing strategies through policy adaptation. Generative meth-
+ods, such as FactorV AE[Duanet al., 2022 ] disentangle event
+factors to improve forecasting. Recently, LLM-based finan-
+cial time series forecasting includes prompt adaptation [Nie
+et al., 2024; Liu and Jia, 2025 ], retrieval-augmented genera-
+tion [Xiaoet al., 2025 ], and generative modeling [Liet al.,
+2024a]. Such approaches aim to construct representations
+to estimate future dynamics more effectively. Prior work as-
+sumes events are only observed historically and learns latent
+event-conditioned factors. In contrast, EVENTTSF targets
+the event-known forecasting settings, where future scheduled
+events are available at forecast time and may trigger abrupt
+demand shifts—for example, planned sports competitions
+that alter traffic patterns or upcoming promotional campaigns
+that induce sales spikes. By conditioning on these known
+events, EVENTTSF models time series dynamics in a tem-
+porally aligned and causal manner, addressing a largely un-
+derexplored yet practically critical forecasting regime. Exist-
+ing event-aware methods usually use events as auxiliary his-
+torical context, leaving the modeling of the scheduled future
+events and their fine-grained temporal effects insufficiently
+explored. This motivates EVENTTSF, which explicitly con-
+ditions on the scheduled fine-grained future events and cap-
+tures their fine-grained interactions with the continuous time
+series dynamics in an autoregressive diffusion framework.

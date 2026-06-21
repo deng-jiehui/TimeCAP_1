@@ -1,0 +1,62 @@
+{
+  "schema_version": "v1",
+  "dataset": "weather_sf",
+  "sample_id": "sf_10416",
+  "task": "weather_sf_rain_next_24h",
+  "evidence": [
+    {
+      "feature": "wind_direction",
+      "time_span": "t-23:t0",
+      "level": "low",
+      "trend": "falling",
+      "start": 180.0,
+      "end": 46.0,
+      "mean": 169.0,
+      "delta": -134.0,
+      "support": "neutral",
+      "strength": "high",
+      "score": 1.4057
+    },
+    {
+      "feature": "pressure",
+      "time_span": "t-23:t0",
+      "level": "high",
+      "trend": "falling",
+      "start": 1029.0,
+      "end": 1024.0,
+      "mean": 1028.1667,
+      "delta": -5.0,
+      "support": "rain",
+      "strength": "medium",
+      "score": 0.684
+    },
+    {
+      "feature": "humidity",
+      "time_span": "t-23:t0",
+      "level": "low",
+      "trend": "rising",
+      "start": 27.0,
+      "end": 35.0,
+      "mean": 61.375,
+      "delta": 8.0,
+      "support": "rain",
+      "strength": "low",
+      "score": 0.4286
+    },
+    {
+      "feature": "temperature",
+      "time_span": "t-23:t0",
+      "level": "low",
+      "trend": "rising",
+      "start": 280.7,
+      "end": 282.92,
+      "mean": 276.9908,
+      "delta": 2.22,
+      "support": "neutral",
+      "strength": "low",
+      "score": 0.3975
+    }
+  ],
+  "counter_evidence": [],
+  "uncertainty": "low"
+}

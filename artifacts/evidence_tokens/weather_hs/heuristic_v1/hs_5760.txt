@@ -1,0 +1,7 @@
+<TASK weather_hs_rain_next_24h>
+<ID hs_5760>
+<E feature=pressure span=t-23:t0 level=low trend=falling delta=-2.0 support=rain strength=low>
+<E feature=humidity span=t-23:t0 level=low trend=falling delta=-3.0 support=not_rain strength=low>
+<E feature=wind_direction span=t-23:t0 level=mid trend=stable delta=-10.0 support=neutral strength=low>
+<E feature=temperature span=t-23:t0 level=high trend=stable delta=0.28 support=neutral strength=low>
+<U medium>

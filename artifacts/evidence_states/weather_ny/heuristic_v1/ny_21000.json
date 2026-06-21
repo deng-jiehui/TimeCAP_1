@@ -1,0 +1,62 @@
+{
+  "schema_version": "v1",
+  "dataset": "weather_ny",
+  "sample_id": "ny_21000",
+  "task": "weather_ny_rain_next_24h",
+  "evidence": [
+    {
+      "feature": "wind_direction",
+      "time_span": "t-23:t0",
+      "level": "mid",
+      "trend": "falling",
+      "start": 320.0,
+      "end": 178.0,
+      "mean": 262.4167,
+      "delta": -142.0,
+      "support": "neutral",
+      "strength": "high",
+      "score": 1.2968
+    },
+    {
+      "feature": "pressure",
+      "time_span": "t-23:t0",
+      "level": "low",
+      "trend": "falling",
+      "start": 1025.0,
+      "end": 1013.0,
+      "mean": 1022.75,
+      "delta": -12.0,
+      "support": "rain",
+      "strength": "medium",
+      "score": 1.1954
+    },
+    {
+      "feature": "humidity",
+      "time_span": "t-23:t0",
+      "level": "high",
+      "trend": "rising",
+      "start": 60.0,
+      "end": 78.0,
+      "mean": 69.625,
+      "delta": 18.0,
+      "support": "rain",
+      "strength": "medium",
+      "score": 0.9115
+    },
+    {
+      "feature": "wind_speed",
+      "time_span": "t-23:t0",
+      "level": "low",
+      "trend": "falling",
+      "start": 3.0,
+      "end": 2.0,
+      "mean": 1.5,
+      "delta": -1.0,
+      "support": "neutral",
+      "strength": "low",
+      "score": 0.4595
+    }
+  ],
+  "counter_evidence": [],
+  "uncertainty": "low"
+}

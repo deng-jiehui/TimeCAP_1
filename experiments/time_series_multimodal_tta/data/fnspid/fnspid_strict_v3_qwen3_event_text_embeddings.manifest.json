@@ -1,0 +1,16 @@
+{
+  "device": "cuda",
+  "embedding_dim": 1024,
+  "events_per_day": "dominant",
+  "include_news_text": true,
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_react_cleanbody_deterministic_prevday_notools_compact_article_events.jsonl",
+  "max_news_chars": 1600,
+  "max_text_chars": 2400,
+  "model_dir": "experiments/time_series_multimodal_tta/models/Qwen3-Embedding-0.6B",
+  "nonempty_texts": 438,
+  "normalize_embeddings": true,
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_qwen3_event_text_embeddings.npz",
+  "records": 516,
+  "schema_version": "fnspid_qwen3_event_text_embeddings_v1",
+  "seq_len": 20
+}

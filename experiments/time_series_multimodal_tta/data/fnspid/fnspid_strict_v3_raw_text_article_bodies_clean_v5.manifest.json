@@ -1,0 +1,21 @@
+{
+  "article_pool": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_article_bodies_clean_v5.jsonl",
+  "article_pool_urls": 1488,
+  "counters": {
+    "article_available:True": 2520,
+    "article_status:200": 2256,
+    "article_status:403": 255,
+    "article_status:404": 9,
+    "article_usable:False": 1436,
+    "article_usable:True": 1084,
+    "news_items": 2520,
+    "text_replaced": 1084
+  },
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_raw.jsonl",
+  "max_article_chars": 8000,
+  "min_article_chars": 300,
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_raw_text_article_bodies_clean_v5.jsonl",
+  "records_written": 516,
+  "replace_text": true,
+  "schema_version": "fnspid_raw_with_article_bodies_v1"
+}

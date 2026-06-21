@@ -1,0 +1,34 @@
+{
+  "base_url": "https://api.deepseek.com",
+  "cache_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_timecap_news_summary/fnspid_timecap_news_summary_v1/deepseek-v4-flash",
+  "counters": {
+    "summary_flag:title_only": 10,
+    "summary_flag:weak_ticker_specificity": 8,
+    "summary_relevance:high": 6,
+    "summary_relevance:low": 2,
+    "summary_relevance:medium": 2,
+    "summary_source:title_fallback": 10,
+    "tool:fetch_url": 10,
+    "tool:search_web": 10,
+    "tool_quality:boilerplate_or_paywall": 3
+  },
+  "dataset": "fnspid_subset",
+  "failed": 0,
+  "failures": [],
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v2_raw.jsonl",
+  "mode": "online",
+  "model": "deepseek-v4-flash",
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v2_timecap_news_summary_extractive_probe.jsonl",
+  "records_seen": 2,
+  "records_written": 2,
+  "reused": {
+    "summary": 0,
+    "title_selection": 0
+  },
+  "schema_version": "fnspid_timecap_news_summary_v1",
+  "selection_mode": "deterministic",
+  "summary_mode": "extractive",
+  "tool_cache_root": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_react_tools",
+  "tool_mode": "cached",
+  "variant": "fnspid_timecap_news_summary_v1"
+}

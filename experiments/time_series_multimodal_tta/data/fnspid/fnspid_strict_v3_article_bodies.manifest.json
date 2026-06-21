@@ -1,0 +1,26 @@
+{
+  "counters": {
+    "cache:hit": 1488,
+    "ok:False": 188,
+    "ok:True": 1300,
+    "status:200": 1300,
+    "status:403": 181,
+    "status:404": 7,
+    "usable:False": 883,
+    "usable:True": 605
+  },
+  "elapsed_sec": 47.905,
+  "failed": 0,
+  "failures": [],
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_raw.jsonl",
+  "max_article_chars": 8000,
+  "min_article_chars": 300,
+  "mode": "cached",
+  "only_missing": false,
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_article_bodies.jsonl",
+  "records_written": 1488,
+  "schema_version": "fnspid_article_body_pool_v1",
+  "tool_cache_root": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_react_tools",
+  "unique_urls_seen": 1488,
+  "unique_urls_total": 1488
+}

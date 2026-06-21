@@ -1,0 +1,7 @@
+<TASK healthcare_positive_next_week_threshold>
+<ID 350_positive>
+<E feature=positive_a span=t-19:t0 level=high trend=rising delta=15869.0 support=exceed strength=high>
+<E feature=specimens_tested span=t-19:t0 level=high trend=rising delta=67117.0 support=neutral strength=high>
+<E feature=positive_a_ratio span=t-19:t0 level=high trend=rising delta=11.057 support=exceed strength=high>
+<E feature=positive_ratio span=t-19:t0 level=high trend=rising delta=11.1053 support=exceed strength=high>
+<U low>

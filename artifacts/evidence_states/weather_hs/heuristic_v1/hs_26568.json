@@ -1,0 +1,62 @@
+{
+  "schema_version": "v1",
+  "dataset": "weather_hs",
+  "sample_id": "hs_26568",
+  "task": "weather_hs_rain_next_24h",
+  "evidence": [
+    {
+      "feature": "wind_direction",
+      "time_span": "t-23:t0",
+      "level": "mid",
+      "trend": "falling",
+      "start": 350.0,
+      "end": 140.0,
+      "mean": 112.375,
+      "delta": -210.0,
+      "support": "neutral",
+      "strength": "high",
+      "score": 2.1963
+    },
+    {
+      "feature": "humidity",
+      "time_span": "t-23:t0",
+      "level": "low",
+      "trend": "falling",
+      "start": 34.0,
+      "end": 21.0,
+      "mean": 41.7083,
+      "delta": -13.0,
+      "support": "not_rain",
+      "strength": "medium",
+      "score": 0.6982
+    },
+    {
+      "feature": "wind_speed",
+      "time_span": "t-23:t0",
+      "level": "high",
+      "trend": "rising",
+      "start": 2.0,
+      "end": 3.0,
+      "mean": 1.8333,
+      "delta": 1.0,
+      "support": "rain",
+      "strength": "low",
+      "score": 0.5272
+    },
+    {
+      "feature": "temperature",
+      "time_span": "t-23:t0",
+      "level": "high",
+      "trend": "rising",
+      "start": 299.69,
+      "end": 303.0,
+      "mean": 296.7597,
+      "delta": 3.31,
+      "support": "neutral",
+      "strength": "low",
+      "score": 0.4261
+    }
+  ],
+  "counter_evidence": [],
+  "uncertainty": "medium"
+}

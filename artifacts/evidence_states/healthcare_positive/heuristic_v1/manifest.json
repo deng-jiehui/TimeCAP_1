@@ -1,0 +1,9 @@
+{
+  "dataset": "healthcare_positive",
+  "variant": "heuristic_v1",
+  "source": "deterministic_ts_heuristic",
+  "top_k": 4,
+  "num_files": 427,
+  "token_dir": "artifacts/evidence_tokens/healthcare_positive/heuristic_v1",
+  "state_dir": "artifacts/evidence_states/healthcare_positive/heuristic_v1"
+}

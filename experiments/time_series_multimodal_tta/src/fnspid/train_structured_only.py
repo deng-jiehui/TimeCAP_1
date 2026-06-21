@@ -1,0 +1,1996 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import pickle as pkl
+import random
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
+from torch.utils.data import DataLoader, Dataset
+
+try:
+    from .common import LABEL_NAMES, REPO_ROOT, SE_JSONL, read_jsonl, write_json
+    from .event_sync import (
+        CONFIDENCE_LEVELS,
+        DIRECTION_HINTS,
+        EVENT_TYPES,
+        EVIDENCE_SOURCES,
+        HORIZONS,
+        POLARITIES,
+        RELEVANCE_LEVELS,
+        TICKER_SPECIFICITIES,
+        build_event_timeline,
+    )
+except ImportError:
+    from common import LABEL_NAMES, REPO_ROOT, SE_JSONL, read_jsonl, write_json
+    from event_sync import (
+        CONFIDENCE_LEVELS,
+        DIRECTION_HINTS,
+        EVENT_TYPES,
+        EVIDENCE_SOURCES,
+        HORIZONS,
+        POLARITIES,
+        RELEVANCE_LEVELS,
+        TICKER_SPECIFICITIES,
+        build_event_timeline,
+    )
+
+PRICE_FEATURES = (
+    "open",
+    "high",
+    "low",
+    "close",
+    "adj_close",
+    "volume",
+    "return_1d",
+    "volatility_5d",
+    "volume_zscore_20d",
+)
+TIMECAP_FINANCE_DATASETS = ("finance_sp500", "finance_nikkei")
+TIMECAP_WEATHER_DATASETS = ("weather_ny", "weather_sf", "weather_hs")
+TIMECAP_HEALTHCARE_DATASETS = ("healthcare_mortality", "healthcare_positive")
+TIMECAP_DATASETS = (*TIMECAP_FINANCE_DATASETS, *TIMECAP_WEATHER_DATASETS, *TIMECAP_HEALTHCARE_DATASETS)
+TIMECAP_FINANCE_FEATURES = (
+    "sp500",
+    "vix",
+    "nikkei_225",
+    "ftse_100",
+    "gold_futures",
+    "crude_oil_futures",
+    "eur_usd",
+    "usd_jpy",
+    "usd_cny",
+)
+TIMECAP_FINANCE_LABEL_NAMES = ("decrease", "neutral", "increase")
+TIMECAP_WEATHER_FEATURES = ("temperature", "dew_point", "humidity", "wind_speed", "pressure")
+TIMECAP_WEATHER_LABEL_NAMES = ("not rain", "rain")
+TIMECAP_HEALTHCARE_FEATURES = {
+    "mortality": ("ili_activity", "positive_rate", "hospitalization_rate", "mortality_rate"),
+    "positive": (
+        "ili_activity",
+        "positive_rate",
+        "hospitalization_rate",
+        "mortality_rate",
+        "specimen_count",
+        "visit_count",
+    ),
+}
+TIMECAP_HEALTHCARE_LABEL_NAMES = ("not exceed", "exceed")
+EVIDENCE_FEATURES = (
+    "price_momentum_20d",
+    "price_momentum_5d",
+    "volatility_5d",
+    "volume_zscore_20d",
+    "news_attention",
+)
+LEVELS = ("low", "mid", "high")
+TRENDS = ("falling", "stable", "rising")
+SUPPORTS = ("down", "stable", "up")
+STRENGTHS = ("low", "medium", "high")
+UNCERTAINTIES = ("low", "medium", "high")
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Train a structured-only TimeCAP multimodal model.")
+    parser.add_argument("--input", default=str(SE_JSONL))
+    parser.add_argument("--output_root", default=str(REPO_ROOT / "experiments" / "time_series_multimodal_tta" / "runs_fnspid_structured"))
+    parser.add_argument("--run_name", default=None)
+    parser.add_argument(
+        "--timecap_dataset",
+        choices=["none", *TIMECAP_DATASETS],
+        default="none",
+        help="Use an original TimeCAP dataset instead of --input JSONL.",
+    )
+    parser.add_argument("--timecap_data_root", default=str(REPO_ROOT / "dataset"))
+    parser.add_argument(
+        "--strict_manifest",
+        default=None,
+        help=(
+            "Optional strict TTCA manifest. When set for a TimeCAP dataset, only "
+            "protocol train/calib/dev rows are loaded, mapped to train/val/test; "
+            "protocol final_test is excluded from encoder training and checkpoint selection."
+        ),
+    )
+    parser.add_argument("--evidence_mode", choices=["structured", "none"], default="structured")
+    parser.add_argument("--epochs", type=int, default=30)
+    parser.add_argument("--batch_size", type=int, default=32)
+    parser.add_argument("--learning_rate", type=float, default=3e-4)
+    parser.add_argument("--weight_decay", type=float, default=1e-4)
+    parser.add_argument("--patience", type=int, default=8)
+    parser.add_argument("--d_model", type=int, default=64)
+    parser.add_argument("--n_heads", type=int, default=4)
+    parser.add_argument("--layers", type=int, default=1)
+    parser.add_argument("--dropout", type=float, default=0.1)
+    parser.add_argument(
+        "--price_features",
+        default="all",
+        help="Comma-separated price feature subset, or 'all'. Example: return_1d",
+    )
+    parser.add_argument(
+        "--timeseries_tokenizer",
+        choices=["daily", "patch", "phase"],
+        default=None,
+        help=(
+            "daily: one token per time step; patch: sliding-window patch tokens; "
+            "phase: periodic phase-grouped tokens. Patch and phase are separate time-series entry points."
+        ),
+    )
+    parser.add_argument(
+        "--patch_encoder",
+        choices=["daily", "patch", "phase"],
+        default=None,
+        help=argparse.SUPPRESS,
+    )
+    parser.add_argument("--patch_len", type=int, default=16, help="Window length used only when --timeseries_tokenizer patch.")
+    parser.add_argument("--patch_stride", type=int, default=8, help="Stride used only when --timeseries_tokenizer patch.")
+    parser.add_argument("--phase_period", type=int, default=5, help="Period used only when --timeseries_tokenizer phase.")
+    parser.add_argument(
+        "--frequency_mode",
+        choices=["none", "append"],
+        default="none",
+        help="Append an FFT-magnitude frequency embedding as a third modality.",
+    )
+    parser.add_argument(
+        "--fusion_mode",
+        choices=["append", "gated_append", "sigmoid_gated_append", "token_transformer"],
+        default="append",
+        help=(
+            "append: raw concatenation; gated_append: softmax modality competition; "
+            "sigmoid_gated_append: Gated-Attention-inspired independent sigmoid gates; "
+            "token_transformer: convert each branch embedding into a modality token and fuse with a small Transformer."
+        ),
+    )
+    parser.add_argument(
+        "--gate_sparsity_lambda",
+        type=float,
+        default=0.0,
+        help="Optional mean-gate penalty for sigmoid_gated_append. Keeps default runs loss-identical.",
+    )
+    parser.add_argument(
+        "--gate_context",
+        choices=["self", "global"],
+        default="self",
+        help="Gate scorer input: each modality alone, or modality plus global multimodal context.",
+    )
+    parser.add_argument(
+        "--gate_init_bias",
+        type=float,
+        default=0.0,
+        help="Initial bias for gate logits. Positive values keep sigmoid gates more open at startup.",
+    )
+    parser.add_argument(
+        "--gate_floor",
+        type=float,
+        default=0.0,
+        help="Minimum retained gate weight. For sigmoid gates this prevents complete modality shutdown.",
+    )
+    parser.add_argument(
+        "--event_mode",
+        choices=["none", "timeline"],
+        default="none",
+        help="timeline appends pooled daily news/event embeddings.",
+    )
+    parser.add_argument(
+        "--event_text_embedding_path",
+        default=None,
+        help="Optional .npz built by build_qwen_text_embeddings.py; adds event text embeddings to timeline event tokens.",
+    )
+    parser.add_argument(
+        "--event_text_embedding_dim",
+        type=int,
+        default=0,
+        help="Detected automatically from --event_text_embedding_path; override only for custom embedding banks.",
+    )
+    parser.add_argument(
+        "--summary_text_mode",
+        choices=["none", "append"],
+        default="none",
+        help="Append frozen TimeCAP GPT-summary embeddings as a text modality.",
+    )
+    parser.add_argument(
+        "--summary_text_embedding_path",
+        default=None,
+        help="Optional .npz built by build_timecap_summary_embeddings.py.",
+    )
+    parser.add_argument(
+        "--summary_text_embedding_dim",
+        type=int,
+        default=0,
+        help="Detected automatically from --summary_text_embedding_path; override only for custom embedding banks.",
+    )
+    parser.add_argument(
+        "--event_context_mode",
+        choices=["none", "append"],
+        default="none",
+        help="Append controlled event-context features as a train-time modality.",
+    )
+    parser.add_argument(
+        "--event_context_path",
+        default=None,
+        help="Optional .npz built by build_timecap_finance_controlled_events.py.",
+    )
+    parser.add_argument(
+        "--event_context_dim",
+        type=int,
+        default=0,
+        help="Detected automatically from --event_context_path; override only for custom feature banks.",
+    )
+    parser.add_argument(
+        "--allow_external_overlap",
+        action="store_true",
+        default=False,
+        help="Allow structured evidence and event timeline to be used together for ablations only.",
+    )
+    parser.add_argument("--loss_type", choices=["weighted", "naive"], default="weighted")
+    parser.add_argument("--grad_clip", type=float, default=4.0)
+    parser.add_argument(
+        "--init_checkpoint",
+        default=None,
+        help="Optional model checkpoint to initialize matching parameters from.",
+    )
+    parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--num_workers", type=int, default=0)
+    parser.add_argument("--device", choices=["cuda"], default="cuda")
+    parser.add_argument("--max_train_batches", type=int, default=None)
+    parser.add_argument("--max_eval_batches", type=int, default=None)
+    args = parser.parse_args()
+    if args.timeseries_tokenizer is None:
+        args.timeseries_tokenizer = args.patch_encoder or "daily"
+    elif args.patch_encoder is not None and args.patch_encoder != args.timeseries_tokenizer:
+        raise ValueError("--timeseries_tokenizer and deprecated --patch_encoder disagree.")
+    # Deprecated compatibility alias for older scripts/checkpoints. New code and
+    # summaries should use timeseries_tokenizer.
+    args.patch_encoder = args.timeseries_tokenizer
+    return args
+
+
+def parse_price_features(value: str, valid_features: tuple[str, ...] = PRICE_FEATURES) -> tuple[str, ...]:
+    if value == "all":
+        return valid_features
+    selected = tuple(part.strip() for part in value.split(",") if part.strip())
+    if not selected:
+        raise ValueError("--price_features must contain at least one feature.")
+    invalid = [feature for feature in selected if feature not in valid_features]
+    if invalid:
+        raise ValueError(f"Unknown price feature(s): {invalid}. Valid features: {list(valid_features)}")
+    if len(set(selected)) != len(selected):
+        raise ValueError(f"Duplicate price feature in --price_features={value!r}")
+    return selected
+
+
+def timecap_split_for_position(position: int, data_size: int) -> str:
+    num_train = int(data_size * 0.6)
+    num_test = int(data_size * 0.2)
+    num_val = data_size - num_train - num_test
+    if position < num_train:
+        return "train"
+    if position < num_train + num_val:
+        return "val"
+    return "test"
+
+
+def timecap_weather_split_for_position(position: int, data_size: int, seq_len_day: int = 1) -> str:
+    num_train = int(data_size * 0.6)
+    num_test = int(data_size * 0.2)
+    num_val = data_size - num_train - num_test
+    if position < num_train - seq_len_day:
+        return "train"
+    if position < num_train + num_val - seq_len_day:
+        return "val"
+    return "test"
+
+
+def format_timecap_date(value) -> str:
+    if hasattr(value, "date"):
+        return value.date().isoformat()
+    text = str(value)
+    return text[:10] if text else ""
+
+
+def dummy_evidence_state() -> dict:
+    return {
+        "uncertainty": "medium",
+        "evidence": [
+            {
+                "feature": "price_momentum_20d",
+                "level": "mid",
+                "trend": "stable",
+                "support": "stable",
+                "strength": "low",
+                "value": 0.0,
+            }
+        ],
+    }
+
+
+def load_timecap_finance_records(dataset: str, data_root: str | Path) -> list[dict]:
+    if dataset not in TIMECAP_FINANCE_DATASETS:
+        raise ValueError(f"Unsupported TimeCAP dataset for this adapter: {dataset}")
+
+    indicator = dataset.split("_", 1)[1]
+    root = Path(data_root) / "finance"
+    indices = list(pkl.load((root / "indices.pkl").open("rb")))
+    raw_time_series = pkl.load((root / "time_series.pkl").open("rb"))
+    labels = list(pkl.load((root / f"labels_{indicator}.pkl").open("rb")))
+
+    data_size = len(indices)
+    if len(labels) != data_size:
+        raise ValueError(f"{dataset} labels length {len(labels)} != indices length {data_size}")
+
+    numeric = np.asarray(raw_time_series[:, 1:], dtype=np.float32)
+    dates = [format_timecap_date(value) for value in raw_time_series[:, 0]]
+    seq_len = 20
+    if numeric.shape[1] != len(TIMECAP_FINANCE_FEATURES):
+        raise ValueError(
+            f"Expected {len(TIMECAP_FINANCE_FEATURES)} finance features, got {numeric.shape[1]}"
+        )
+    if numeric.shape[0] < data_size + seq_len:
+        raise ValueError(f"Short finance time_series: need at least {data_size + seq_len}, got {numeric.shape[0]}")
+
+    records = []
+    for position in range(data_size):
+        sample_key = int(indices[position])
+        window = numeric[position : position + seq_len]
+        x_price = []
+        for offset, values in enumerate(window):
+            row = {"date": dates[position + offset]}
+            row.update({feature: float(values[idx]) for idx, feature in enumerate(TIMECAP_FINANCE_FEATURES)})
+            x_price.append(row)
+
+        label_id = int(labels[position])
+        if label_id < 0 or label_id >= len(TIMECAP_FINANCE_LABEL_NAMES):
+            raise ValueError(f"Unexpected {dataset} label id at position {position}: {label_id}")
+
+        record = {
+            "sample_id": f"{dataset}_{sample_key}",
+            "source": "timecap_finance",
+            "timecap_dataset": dataset,
+            "ticker": indicator,
+            "split": timecap_split_for_position(position, data_size),
+            "label_id": label_id,
+            "label": TIMECAP_FINANCE_LABEL_NAMES[label_id],
+            "prediction_date": dates[position + seq_len],
+            "history_window_start": dates[position],
+            "history_window_end": dates[position + seq_len - 1],
+            "x_price": x_price,
+            "evidence_state": dummy_evidence_state(),
+            "news_texts": [],
+            "event_evidence": {"events": []},
+        }
+        record["event_timeline"] = build_event_timeline(record)
+        records.append(record)
+
+    return records
+
+
+def load_timecap_weather_records(dataset: str, data_root: str | Path) -> list[dict]:
+    if dataset not in TIMECAP_WEATHER_DATASETS:
+        raise ValueError(f"Unsupported TimeCAP weather dataset: {dataset}")
+
+    city = dataset.split("_", 1)[1]
+    root = Path(data_root) / "weather"
+    indices = list(pkl.load((root / "indices.pkl").open("rb")))
+    time_series = np.asarray(pkl.load((root / f"time_series_{city}.pkl").open("rb")), dtype=np.float32)
+    rain = list(pkl.load((root / f"rain_{city}.pkl").open("rb")))
+    dates = None
+    dates_path = root / "dates.pkl"
+    if dates_path.exists():
+        dates = list(pkl.load(dates_path.open("rb")))
+
+    data_size = len(indices)
+    seq_len = 24
+    seq_len_day = seq_len // 24
+    if len(rain) != data_size:
+        raise ValueError(f"{dataset} labels length {len(rain)} != indices length {data_size}")
+    if time_series.shape[1] != len(TIMECAP_WEATHER_FEATURES):
+        raise ValueError(
+            f"Expected {len(TIMECAP_WEATHER_FEATURES)} weather features, got {time_series.shape[1]}"
+        )
+
+    records = []
+    for position in range(max(0, data_size - seq_len_day)):
+        sample_key = int(indices[position])
+        window = time_series[sample_key : sample_key + seq_len]
+        if window.shape[0] != seq_len:
+            continue
+        x_price = []
+        for offset, values in enumerate(window):
+            absolute_idx = sample_key + offset
+            date_value = format_timecap_date(dates[absolute_idx]) if dates is not None and absolute_idx < len(dates) else str(absolute_idx)
+            row = {"date": date_value}
+            row.update({feature: float(values[idx]) for idx, feature in enumerate(TIMECAP_WEATHER_FEATURES)})
+            x_price.append(row)
+
+        label_position = position + seq_len_day
+        label_id = int(bool(rain[label_position]))
+        record = {
+            "sample_id": f"{dataset}_{sample_key}",
+            "source": "timecap_weather",
+            "timecap_dataset": dataset,
+            "ticker": city,
+            "split": timecap_weather_split_for_position(position, data_size, seq_len_day=seq_len_day),
+            "label_id": label_id,
+            "label": TIMECAP_WEATHER_LABEL_NAMES[label_id],
+            "prediction_date": str(indices[label_position]) if label_position < len(indices) else str(sample_key + seq_len),
+            "history_window_start": x_price[0]["date"],
+            "history_window_end": x_price[-1]["date"],
+            "x_price": x_price,
+            "evidence_state": dummy_evidence_state(),
+            "news_texts": [],
+            "event_evidence": {"events": []},
+        }
+        record["event_timeline"] = build_event_timeline(record)
+        records.append(record)
+
+    return records
+
+
+def load_timecap_healthcare_records(dataset: str, data_root: str | Path) -> list[dict]:
+    if dataset not in TIMECAP_HEALTHCARE_DATASETS:
+        raise ValueError(f"Unsupported TimeCAP healthcare dataset: {dataset}")
+
+    indicator = dataset.split("_", 1)[1]
+    root = Path(data_root) / "healthcare"
+    indices = list(pkl.load((root / f"indices_{indicator}.pkl").open("rb")))
+    raw_time_series = pkl.load((root / f"time_series_{indicator}.pkl").open("rb"))
+    labels = list(pkl.load((root / f"labels_{indicator}.pkl").open("rb")))
+    raw_array = np.asarray(raw_time_series)
+    numeric = np.asarray(raw_array[:, 1:], dtype=np.float32)
+    dates = [format_timecap_date(value) for value in raw_array[:, 0]]
+    feature_names = TIMECAP_HEALTHCARE_FEATURES[indicator]
+    seq_len = 20
+
+    data_size = len(indices)
+    if len(labels) != data_size:
+        raise ValueError(f"{dataset} labels length {len(labels)} != indices length {data_size}")
+    if numeric.shape[1] != len(feature_names):
+        raise ValueError(f"Expected {len(feature_names)} healthcare features, got {numeric.shape[1]}")
+
+    records = []
+    for position in range(data_size):
+        sample_key = int(indices[position])
+        window = numeric[position : position + seq_len]
+        if window.shape[0] != seq_len:
+            continue
+        x_price = []
+        for offset, values in enumerate(window):
+            row = {"date": dates[position + offset] if position + offset < len(dates) else str(position + offset)}
+            row.update({feature: float(values[idx]) for idx, feature in enumerate(feature_names)})
+            x_price.append(row)
+
+        label_id = int(bool(labels[position]))
+        record = {
+            "sample_id": f"{dataset}_{sample_key}",
+            "source": "timecap_healthcare",
+            "timecap_dataset": dataset,
+            "ticker": indicator,
+            "split": timecap_split_for_position(position, data_size),
+            "label_id": label_id,
+            "label": TIMECAP_HEALTHCARE_LABEL_NAMES[label_id],
+            "prediction_date": dates[position + seq_len] if position + seq_len < len(dates) else str(position + seq_len),
+            "history_window_start": x_price[0]["date"],
+            "history_window_end": x_price[-1]["date"],
+            "x_price": x_price,
+            "evidence_state": dummy_evidence_state(),
+            "news_texts": [],
+            "event_evidence": {"events": []},
+        }
+        record["event_timeline"] = build_event_timeline(record)
+        records.append(record)
+
+    return records
+
+
+def timecap_dataset_metadata(dataset: str) -> dict:
+    if dataset in TIMECAP_FINANCE_DATASETS:
+        return {
+            "type": "timecap_finance",
+            "price_features": TIMECAP_FINANCE_FEATURES,
+            "class_names": TIMECAP_FINANCE_LABEL_NAMES,
+            "loader": load_timecap_finance_records,
+        }
+    if dataset in TIMECAP_WEATHER_DATASETS:
+        return {
+            "type": "timecap_weather",
+            "price_features": TIMECAP_WEATHER_FEATURES,
+            "class_names": TIMECAP_WEATHER_LABEL_NAMES,
+            "loader": load_timecap_weather_records,
+        }
+    if dataset in TIMECAP_HEALTHCARE_DATASETS:
+        indicator = dataset.split("_", 1)[1]
+        return {
+            "type": "timecap_healthcare",
+            "price_features": TIMECAP_HEALTHCARE_FEATURES[indicator],
+            "class_names": TIMECAP_HEALTHCARE_LABEL_NAMES,
+            "loader": load_timecap_healthcare_records,
+        }
+    raise ValueError(f"Unsupported TimeCAP dataset: {dataset}")
+
+
+def load_timecap_records(dataset: str, data_root: str | Path) -> tuple[list[dict], dict]:
+    meta = timecap_dataset_metadata(dataset)
+    records = meta["loader"](dataset, data_root)
+    return records, meta
+
+
+def file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def apply_strict_manifest_splits(
+    records: list[dict],
+    dataset: str,
+    manifest_path: str | None,
+) -> tuple[list[dict], dict]:
+    if not manifest_path:
+        return records, {"enabled": False}
+    path = Path(manifest_path)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise ValueError(f"Strict manifest must be a JSON object: {path}")
+    if manifest.get("status") != "ok":
+        raise RuntimeError(f"Strict manifest is not ok: status={manifest.get('status')!r}")
+    if dataset not in set(manifest.get("datasets", [])):
+        raise ValueError(f"Dataset {dataset!r} is not listed in strict manifest {path}")
+    flags = manifest.get("no_peeking_flags", {})
+    if flags.get("original_test_preserved") is not True:
+        raise RuntimeError("Strict manifest does not certify original-test preservation.")
+    if flags.get("final_test_not_used_for_tuning") is not True:
+        raise RuntimeError("Strict manifest does not certify final_test exclusion from tuning.")
+
+    records_by_id: dict[str, dict] = {}
+    duplicate_ids = []
+    for record in records:
+        sample_id = str(record.get("sample_id", ""))
+        if sample_id in records_by_id:
+            duplicate_ids.append(sample_id)
+        records_by_id[sample_id] = record
+    if duplicate_ids:
+        raise RuntimeError(f"Duplicate sample_id values in {dataset}: {duplicate_ids[:5]}")
+
+    split_map = {"train": "train", "calib": "val", "dev": "test"}
+    out: list[dict] = []
+    missing: list[str] = []
+    split_counts = {key: 0 for key in ("train", "calib", "dev", "final_test")}
+    original_split_counts: Counter[str] = Counter()
+    seen_ids: set[str] = set()
+    manifest_rows = [row for row in manifest.get("samples", []) if row.get("dataset") == dataset]
+    for row in manifest_rows:
+        protocol_split = str(row.get("protocol_split", ""))
+        sample_id = str(row.get("sample_id", ""))
+        if protocol_split in split_counts:
+            split_counts[protocol_split] += 1
+        if protocol_split == "final_test":
+            continue
+        if protocol_split not in split_map:
+            raise ValueError(f"Unsupported protocol split {protocol_split!r} for sample_id={sample_id!r}")
+        source = records_by_id.get(sample_id)
+        if source is None:
+            missing.append(sample_id)
+            continue
+        if sample_id in seen_ids:
+            raise RuntimeError(f"Sample {sample_id!r} appears multiple times in train/calib/dev manifest rows.")
+        seen_ids.add(sample_id)
+        item = dict(source)
+        item["original_split"] = str(source.get("split", ""))
+        item["protocol_split"] = protocol_split
+        item["split"] = split_map[protocol_split]
+        original_split_counts[item["original_split"]] += 1
+        out.append(item)
+    if missing:
+        raise RuntimeError(f"Strict manifest rows missing from {dataset} local records: {missing[:10]}")
+    if not out:
+        raise RuntimeError(f"Strict manifest produced no train/calib/dev rows for {dataset}.")
+    if any(split_counts[key] <= 0 for key in ("train", "calib", "dev", "final_test")):
+        raise RuntimeError(f"Strict manifest has empty required split for {dataset}: {split_counts}")
+
+    return out, {
+        "enabled": True,
+        "protocol": manifest.get("protocol"),
+        "strict_manifest": str(path),
+        "strict_manifest_sha256": file_sha256(path),
+        "dataset": dataset,
+        "source_manifest_status": manifest.get("status"),
+        "split_mapping": {"train": "train", "calib": "val", "dev": "test", "final_test": "excluded"},
+        "protocol_split_counts": split_counts,
+        "training_record_count": len(out),
+        "final_test_excluded_from_encoder_training": True,
+        "final_test_excluded_from_checkpoint_selection": True,
+        "original_split_counts_in_train_calib_dev": dict(original_split_counts),
+        "no_peeking_flags": {
+            "uses_original_test_for_training": False,
+            "uses_original_test_for_checkpoint_selection": False,
+            "uses_original_test_for_hyperparameter_selection": False,
+            "final_test_labels_used_only_by_locked_final_evaluator": True,
+        },
+    }
+
+
+def set_seed(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def choose_device() -> torch.device:
+    if not torch.cuda.is_available():
+        raise RuntimeError("CUDA is required for this experiment; refusing to fall back to CPU.")
+    return torch.device("cuda")
+
+
+def safe_stats(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    mean = np.nanmean(values, axis=0).astype(np.float32)
+    std = np.nanstd(values, axis=0).astype(np.float32)
+    std = np.where(std < 1e-6, 1.0, std).astype(np.float32)
+    return mean, std
+
+
+def build_vocabs() -> dict[str, dict[str, int]]:
+    return {
+        "feature": {name: idx for idx, name in enumerate(EVIDENCE_FEATURES)},
+        "level": {name: idx for idx, name in enumerate(LEVELS)},
+        "trend": {name: idx for idx, name in enumerate(TRENDS)},
+        "support": {name: idx for idx, name in enumerate(SUPPORTS)},
+        "strength": {name: idx for idx, name in enumerate(STRENGTHS)},
+        "uncertainty": {name: idx for idx, name in enumerate(UNCERTAINTIES)},
+        "event_type": {name: idx for idx, name in enumerate(EVENT_TYPES)},
+        "event_direction": {name: idx for idx, name in enumerate(DIRECTION_HINTS)},
+        "event_polarity": {name: idx for idx, name in enumerate(POLARITIES)},
+        "event_horizon": {name: idx for idx, name in enumerate(HORIZONS)},
+        "event_specificity": {name: idx for idx, name in enumerate(TICKER_SPECIFICITIES)},
+        "event_relevance": {name: idx for idx, name in enumerate(RELEVANCE_LEVELS)},
+        "event_confidence": {name: idx for idx, name in enumerate(CONFIDENCE_LEVELS)},
+        "event_source": {name: idx for idx, name in enumerate(EVIDENCE_SOURCES)},
+    }
+
+
+def record_to_price(record: dict, price_features: tuple[str, ...]) -> np.ndarray:
+    rows = []
+    for row in record["x_price"]:
+        rows.append([float(row.get(feature, 0.0) or 0.0) for feature in price_features])
+    return np.asarray(rows, dtype=np.float32)
+
+
+def record_to_evidence(record: dict, vocabs: dict[str, dict[str, int]], top_k: int) -> dict[str, np.ndarray]:
+    rows = record["evidence_state"]["evidence"][:top_k]
+    feature = np.zeros(top_k, dtype=np.int64)
+    level = np.zeros(top_k, dtype=np.int64)
+    trend = np.zeros(top_k, dtype=np.int64)
+    support = np.zeros(top_k, dtype=np.int64)
+    strength = np.zeros(top_k, dtype=np.int64)
+    numeric = np.zeros((top_k, 1), dtype=np.float32)
+    mask = np.zeros(top_k, dtype=np.bool_)
+    for idx, row in enumerate(rows):
+        feature[idx] = vocabs["feature"].get(row.get("feature"), 0)
+        level[idx] = vocabs["level"].get(row.get("level"), 1)
+        trend[idx] = vocabs["trend"].get(row.get("trend"), 1)
+        support[idx] = vocabs["support"].get(row.get("support"), 1)
+        strength[idx] = vocabs["strength"].get(row.get("strength"), 0)
+        numeric[idx, 0] = float(row.get("value", 0.0) or 0.0)
+        mask[idx] = True
+    uncertainty = vocabs["uncertainty"].get(record["evidence_state"].get("uncertainty", "medium"), 1)
+    return {
+        "feature": feature,
+        "level": level,
+        "trend": trend,
+        "support": support,
+        "strength": strength,
+        "numeric": numeric,
+        "mask": mask,
+        "uncertainty": np.asarray(uncertainty, dtype=np.int64),
+    }
+
+
+def timeline_for_record(record: dict) -> dict:
+    timeline = record.get("event_timeline")
+    if isinstance(timeline, dict) and isinstance(timeline.get("days"), list):
+        return timeline
+    return build_event_timeline(record)
+
+
+def record_to_events(
+    record: dict,
+    vocabs: dict[str, dict[str, int]],
+    seq_len: int = 20,
+) -> dict[str, np.ndarray]:
+    timeline = timeline_for_record(record)
+    days = timeline.get("days", [])
+    if not isinstance(days, list):
+        days = []
+    if len(days) < seq_len:
+        dates = [str(row.get("date", "")) for row in record.get("x_price", [])]
+        existing = {str(day.get("date", "")): day for day in days if isinstance(day, dict)}
+        days = [existing.get(date, {"date": date, "event_count": 0, "dominant": {"event_type": "no_event"}}) for date in dates]
+    days = days[-seq_len:]
+    if len(days) < seq_len:
+        pad = [{"date": "", "event_count": 0, "dominant": {"event_type": "no_event"}} for _ in range(seq_len - len(days))]
+        days = pad + days
+
+    event_type = np.zeros(seq_len, dtype=np.int64)
+    direction = np.zeros(seq_len, dtype=np.int64)
+    polarity = np.zeros(seq_len, dtype=np.int64)
+    horizon = np.zeros(seq_len, dtype=np.int64)
+    specificity = np.zeros(seq_len, dtype=np.int64)
+    relevance = np.zeros(seq_len, dtype=np.int64)
+    confidence = np.zeros(seq_len, dtype=np.int64)
+    source = np.zeros(seq_len, dtype=np.int64)
+    numeric = np.zeros((seq_len, 1), dtype=np.float32)
+    mask = np.zeros(seq_len, dtype=np.bool_)
+
+    for idx, day in enumerate(days):
+        if not isinstance(day, dict):
+            continue
+        dominant = day.get("dominant", {})
+        if not isinstance(dominant, dict):
+            dominant = {"event_type": "no_event"}
+        event_type[idx] = vocabs["event_type"].get(dominant.get("event_type", "no_event"), 0)
+        direction[idx] = vocabs["event_direction"].get(dominant.get("direction_hint", "unknown"), vocabs["event_direction"]["unknown"])
+        polarity[idx] = vocabs["event_polarity"].get(dominant.get("polarity", "unknown"), vocabs["event_polarity"]["unknown"])
+        horizon[idx] = vocabs["event_horizon"].get(dominant.get("horizon", "unknown"), vocabs["event_horizon"]["unknown"])
+        specificity[idx] = vocabs["event_specificity"].get(dominant.get("ticker_specificity", "unknown"), vocabs["event_specificity"]["unknown"])
+        relevance[idx] = vocabs["event_relevance"].get(dominant.get("relevance", "none"), vocabs["event_relevance"]["none"])
+        confidence[idx] = vocabs["event_confidence"].get(dominant.get("confidence", "low"), vocabs["event_confidence"]["low"])
+        source[idx] = vocabs["event_source"].get(dominant.get("evidence_source", "none"), vocabs["event_source"]["none"])
+        event_count = float(day.get("event_count", 0) or 0.0)
+        numeric[idx, 0] = event_count
+        mask[idx] = event_count > 0.0
+
+    return {
+        "event_type": event_type,
+        "direction": direction,
+        "polarity": polarity,
+        "horizon": horizon,
+        "specificity": specificity,
+        "relevance": relevance,
+        "confidence": confidence,
+        "source": source,
+        "numeric": numeric,
+        "mask": mask,
+    }
+
+
+class FNSPIDStructuredDataset(Dataset):
+    def __init__(
+        self,
+        records: list[dict],
+        split: str,
+        price_mean: np.ndarray,
+        price_std: np.ndarray,
+        evidence_mean: np.ndarray,
+        evidence_std: np.ndarray,
+        event_mean: np.ndarray,
+        event_std: np.ndarray,
+        top_k: int,
+        vocabs: dict[str, dict[str, int]],
+        price_features: tuple[str, ...],
+        event_text_embeddings: dict[str, np.ndarray] | None = None,
+        event_text_dim: int = 0,
+        summary_text_embeddings: dict[str, np.ndarray] | None = None,
+        summary_text_dim: int = 0,
+        event_context_features: dict[str, np.ndarray] | None = None,
+        event_context_dim: int = 0,
+        event_context_mean: np.ndarray | None = None,
+        event_context_std: np.ndarray | None = None,
+        class_names: tuple[str, ...] | list[str] = LABEL_NAMES,
+    ):
+        self.records = [row for row in records if row["split"] == split]
+        self.split = split
+        self.price_mean = price_mean
+        self.price_std = price_std
+        self.evidence_mean = evidence_mean
+        self.evidence_std = evidence_std
+        self.event_mean = event_mean
+        self.event_std = event_std
+        self.top_k = top_k
+        self.vocabs = vocabs
+        self.price_features = price_features
+        self.event_text_embeddings = event_text_embeddings or {}
+        self.event_text_dim = int(event_text_dim or 0)
+        self.summary_text_embeddings = summary_text_embeddings or {}
+        self.summary_text_dim = int(summary_text_dim or 0)
+        self.event_context_features = event_context_features or {}
+        self.event_context_dim = int(event_context_dim or 0)
+        self.event_context_mean = (
+            np.asarray(event_context_mean, dtype=np.float32)
+            if event_context_mean is not None
+            else np.zeros((self.event_context_dim,), dtype=np.float32)
+        )
+        self.event_context_std = (
+            np.asarray(event_context_std, dtype=np.float32)
+            if event_context_std is not None
+            else np.ones((self.event_context_dim,), dtype=np.float32)
+        )
+        self.class_names = list(class_names)
+        self.class_freq = np.asarray(
+            [Counter(row["label_id"] for row in self.records).get(i, 0) for i in range(len(self.class_names))],
+            dtype=np.int64,
+        )
+
+    def __len__(self) -> int:
+        return len(self.records)
+
+    def __getitem__(self, idx: int):
+        record = self.records[idx]
+        price = (record_to_price(record, self.price_features) - self.price_mean) / self.price_std
+        evidence = record_to_evidence(record, self.vocabs, self.top_k)
+        evidence["numeric"] = (evidence["numeric"] - self.evidence_mean) / self.evidence_std
+        events = record_to_events(record, self.vocabs, seq_len=price.shape[0])
+        events["numeric"] = (events["numeric"] - self.event_mean) / self.event_std
+        if self.event_text_dim > 0:
+            text_embedding = self.event_text_embeddings.get(str(record.get("sample_id", "")))
+            if text_embedding is None:
+                text_embedding = np.zeros((price.shape[0], self.event_text_dim), dtype=np.float32)
+            else:
+                text_embedding = np.asarray(text_embedding, dtype=np.float32)
+                if text_embedding.shape[0] != price.shape[0]:
+                    aligned = np.zeros((price.shape[0], text_embedding.shape[-1]), dtype=np.float32)
+                    keep = min(price.shape[0], text_embedding.shape[0])
+                    aligned[-keep:] = text_embedding[-keep:]
+                    text_embedding = aligned
+                if text_embedding.shape[-1] != self.event_text_dim:
+                    raise ValueError(
+                        f"event text embedding dim mismatch for {record.get('sample_id')}: "
+                        f"{text_embedding.shape[-1]} != {self.event_text_dim}"
+                    )
+            events["text_embedding"] = text_embedding
+        if self.summary_text_dim > 0:
+            summary_embedding = self.summary_text_embeddings.get(str(record.get("sample_id", "")))
+            if summary_embedding is None:
+                summary_embedding = np.zeros((self.summary_text_dim,), dtype=np.float32)
+            else:
+                summary_embedding = np.asarray(summary_embedding, dtype=np.float32)
+                if summary_embedding.ndim != 1:
+                    raise ValueError(
+                        f"summary text embedding for {record.get('sample_id')} must be 1-D, got {summary_embedding.shape}"
+                    )
+                if summary_embedding.shape[-1] != self.summary_text_dim:
+                    raise ValueError(
+                        f"summary text embedding dim mismatch for {record.get('sample_id')}: "
+                        f"{summary_embedding.shape[-1]} != {self.summary_text_dim}"
+                    )
+            events["summary_text_embedding"] = summary_embedding
+        if self.event_context_dim > 0:
+            event_context = self.event_context_features.get(str(record.get("sample_id", "")))
+            if event_context is None:
+                event_context = np.zeros((self.event_context_dim,), dtype=np.float32)
+            else:
+                event_context = np.asarray(event_context, dtype=np.float32)
+                if event_context.ndim != 1:
+                    raise ValueError(
+                        f"event-context feature for {record.get('sample_id')} must be 1-D, got {event_context.shape}"
+                    )
+                if event_context.shape[-1] != self.event_context_dim:
+                    raise ValueError(
+                        f"event-context dim mismatch for {record.get('sample_id')}: "
+                        f"{event_context.shape[-1]} != {self.event_context_dim}"
+                    )
+                event_context = (event_context - self.event_context_mean) / self.event_context_std
+            events["event_context"] = event_context
+        evidence_t = {
+            key: torch.from_numpy(value) if isinstance(value, np.ndarray) else torch.tensor(value)
+            for key, value in evidence.items()
+        }
+        events_t = {
+            key: torch.from_numpy(value) if isinstance(value, np.ndarray) else torch.tensor(value)
+            for key, value in events.items()
+        }
+        return torch.from_numpy(price).float(), evidence_t, events_t, torch.tensor(int(record["label_id"]), dtype=torch.long)
+
+
+class MyStructuredModel(nn.Module):
+    def __init__(self, args, top_k: int, num_price_features: int, num_classes: int | None = None):
+        super().__init__()
+        self.evidence_mode = args.evidence_mode
+        self.timeseries_tokenizer = getattr(args, "timeseries_tokenizer", None) or getattr(args, "patch_encoder", "daily")
+        if self.timeseries_tokenizer not in {"daily", "patch", "phase"}:
+            raise ValueError(f"Unsupported time-series tokenizer: {self.timeseries_tokenizer!r}")
+        self.patch_encoder = self.timeseries_tokenizer  # Deprecated compatibility alias.
+        self.seq_len = int(getattr(args, "seq_len", 20) or 20)
+        self.patch_len = max(1, min(self.seq_len, int(getattr(args, "patch_len", 16) or 16)))
+        self.patch_stride = max(1, int(getattr(args, "patch_stride", 8) or 8))
+        self.phase_period = max(1, min(self.seq_len, int(args.phase_period)))
+        self.frequency_mode = args.frequency_mode if args.frequency_mode == "append" else "none"
+        self.fusion_mode = (
+            args.fusion_mode
+            if args.fusion_mode in {"gated_append", "sigmoid_gated_append", "token_transformer"}
+            else "append"
+        )
+        self.gate_context = args.gate_context if self.fusion_mode in {"gated_append", "sigmoid_gated_append"} else "self"
+        self.gate_floor = max(0.0, min(0.95, float(getattr(args, "gate_floor", 0.0) or 0.0)))
+        self.event_mode = args.event_mode if args.event_mode == "timeline" else "none"
+        self.event_text_embedding_dim = int(getattr(args, "event_text_embedding_dim", 0) or 0)
+        self.summary_text_mode = args.summary_text_mode if args.summary_text_mode == "append" else "none"
+        self.summary_text_embedding_dim = int(getattr(args, "summary_text_embedding_dim", 0) or 0)
+        self.event_context_mode = args.event_context_mode if getattr(args, "event_context_mode", "none") == "append" else "none"
+        self.event_context_dim = int(getattr(args, "event_context_dim", 0) or 0)
+        self.num_classes = int(num_classes or getattr(args, "num_classes", len(LABEL_NAMES)))
+        self.num_price_features = num_price_features
+        self.frequency_bins = self.seq_len // 2 + 1
+        self.frequency_input_dim = self.frequency_bins * self.num_price_features
+        self.price_projection = nn.Linear(self.num_price_features, args.d_model)
+        self.patch_projection = nn.Linear(self.patch_len * self.num_price_features, args.d_model)
+        self.patch_token_count = int(math.floor((self.seq_len + self.patch_stride - self.patch_len) / self.patch_stride) + 1)
+        self.phase_padded_len = int(math.ceil(self.seq_len / self.phase_period) * self.phase_period)
+        self.phase_cycles = self.phase_padded_len // self.phase_period
+        self.phase_projection = nn.Linear(self.phase_cycles * self.num_price_features, args.d_model)
+        self.phase_embedding = nn.Embedding(self.phase_period, args.d_model)
+        self.position = nn.Parameter(torch.zeros(1, max(64, self.seq_len, self.patch_token_count), args.d_model))
+        price_layer = nn.TransformerEncoderLayer(
+            d_model=args.d_model,
+            nhead=args.n_heads,
+            dim_feedforward=args.d_model * 4,
+            dropout=args.dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.price_encoder = nn.TransformerEncoder(price_layer, num_layers=args.layers)
+        self.frequency_projection = None
+        if self.frequency_mode != "none":
+            self.frequency_projection = nn.Sequential(
+                nn.LayerNorm(self.frequency_input_dim),
+                nn.Linear(self.frequency_input_dim, args.d_model),
+                nn.GELU(),
+                nn.Dropout(args.dropout),
+                nn.Linear(args.d_model, args.d_model),
+            )
+
+        self.feature_embedding = nn.Embedding(len(EVIDENCE_FEATURES), args.d_model)
+        self.level_embedding = nn.Embedding(len(LEVELS), args.d_model)
+        self.trend_embedding = nn.Embedding(len(TRENDS), args.d_model)
+        self.support_embedding = nn.Embedding(len(SUPPORTS), args.d_model)
+        self.strength_embedding = nn.Embedding(len(STRENGTHS), args.d_model)
+        self.rank_embedding = nn.Embedding(top_k, args.d_model)
+        self.uncertainty_embedding = nn.Embedding(len(UNCERTAINTIES), args.d_model)
+        self.numeric_projection = nn.Sequential(
+            nn.Linear(1, args.d_model),
+            nn.GELU(),
+            nn.Linear(args.d_model, args.d_model),
+        )
+        self.event_type_embedding = nn.Embedding(len(EVENT_TYPES), args.d_model)
+        self.event_direction_embedding = nn.Embedding(len(DIRECTION_HINTS), args.d_model)
+        self.event_polarity_embedding = nn.Embedding(len(POLARITIES), args.d_model)
+        self.event_horizon_embedding = nn.Embedding(len(HORIZONS), args.d_model)
+        self.event_specificity_embedding = nn.Embedding(len(TICKER_SPECIFICITIES), args.d_model)
+        self.event_relevance_embedding = nn.Embedding(len(RELEVANCE_LEVELS), args.d_model)
+        self.event_confidence_embedding = nn.Embedding(len(CONFIDENCE_LEVELS), args.d_model)
+        self.event_source_embedding = nn.Embedding(len(EVIDENCE_SOURCES), args.d_model)
+        self.event_numeric_projection = nn.Sequential(
+            nn.Linear(1, args.d_model),
+            nn.GELU(),
+            nn.Linear(args.d_model, args.d_model),
+        )
+        self.event_text_projection = None
+        if self.event_text_embedding_dim > 0:
+            self.event_text_projection = nn.Sequential(
+                nn.LayerNorm(self.event_text_embedding_dim),
+                nn.Linear(self.event_text_embedding_dim, args.d_model),
+                nn.GELU(),
+                nn.Dropout(args.dropout),
+                nn.Linear(args.d_model, args.d_model),
+            )
+        self.summary_text_projection = None
+        if self.summary_text_mode != "none":
+            self.summary_text_projection = nn.Sequential(
+                nn.LayerNorm(self.summary_text_embedding_dim),
+                nn.Linear(self.summary_text_embedding_dim, args.d_model),
+                nn.GELU(),
+                nn.Dropout(args.dropout),
+                nn.Linear(args.d_model, args.d_model),
+            )
+        self.event_context_projection = None
+        if self.event_context_mode != "none":
+            self.event_context_projection = nn.Sequential(
+                nn.LayerNorm(self.event_context_dim),
+                nn.Linear(self.event_context_dim, args.d_model),
+                nn.GELU(),
+                nn.Dropout(args.dropout),
+                nn.Linear(args.d_model, args.d_model),
+            )
+        self.modality_token_labels = (
+            "cls",
+            "time_series",
+            "evidence",
+            "time_series_evidence",
+            "frequency",
+            "event",
+            "summary_text",
+            "event_context",
+        )
+        self.modality_token_index = {label: idx for idx, label in enumerate(self.modality_token_labels)}
+        self.cls_token = None
+        self.modality_type_embedding = None
+        self.modality_token_encoder = None
+        self.modality_token_norm = None
+        if self.fusion_mode == "token_transformer":
+            self.cls_token = nn.Parameter(torch.zeros(1, 1, args.d_model))
+            self.modality_type_embedding = nn.Embedding(len(self.modality_token_labels), args.d_model)
+            modality_layer = nn.TransformerEncoderLayer(
+                d_model=args.d_model,
+                nhead=args.n_heads,
+                dim_feedforward=args.d_model * 4,
+                dropout=args.dropout,
+                activation="gelu",
+                batch_first=True,
+                norm_first=True,
+            )
+            self.modality_token_encoder = nn.TransformerEncoder(modality_layer, num_layers=max(1, args.layers))
+            self.modality_token_norm = nn.LayerNorm(args.d_model)
+            nn.init.normal_(self.cls_token, std=0.02)
+        self.modality_gate = None
+        if self.fusion_mode in {"gated_append", "sigmoid_gated_append"}:
+            gate_hidden = max(8, args.d_model // 2)
+            gate_input_dim = args.d_model if self.gate_context == "self" else args.d_model * 3
+            self.modality_gate = nn.Sequential(
+                nn.LayerNorm(gate_input_dim),
+                nn.Linear(gate_input_dim, gate_hidden),
+                nn.GELU(),
+                nn.Dropout(args.dropout),
+                nn.Linear(gate_hidden, 1),
+            )
+            nn.init.constant_(self.modality_gate[-1].bias, float(getattr(args, "gate_init_bias", 0.0) or 0.0))
+        self.event_day_embedding = nn.Embedding(self.seq_len, args.d_model)
+        self.event_norm = nn.LayerNorm(args.d_model)
+        evidence_layer = nn.TransformerEncoderLayer(
+            d_model=args.d_model,
+            nhead=args.n_heads,
+            dim_feedforward=args.d_model * 4,
+            dropout=args.dropout,
+            activation="gelu",
+            batch_first=True,
+            norm_first=True,
+        )
+        self.evidence_encoder = nn.TransformerEncoder(evidence_layer, num_layers=args.layers)
+        self.evidence_score = nn.Sequential(
+            nn.LayerNorm(args.d_model),
+            nn.Linear(args.d_model, args.d_model),
+            nn.GELU(),
+            nn.Linear(args.d_model, 1),
+        )
+        fused_dim = args.d_model if args.evidence_mode == "none" else args.d_model * 3
+        if self.frequency_mode != "none":
+            fused_dim += args.d_model
+        if self.event_mode != "none":
+            fused_dim += args.d_model
+        if self.summary_text_mode != "none":
+            fused_dim += args.d_model
+        if self.event_context_mode != "none":
+            fused_dim += args.d_model
+        if self.fusion_mode == "token_transformer":
+            fused_dim = args.d_model
+        self.head = nn.Sequential(
+            nn.LayerNorm(fused_dim),
+            nn.Linear(fused_dim, args.d_model),
+            nn.GELU(),
+            nn.Dropout(args.dropout),
+            nn.Linear(args.d_model, self.num_classes),
+        )
+
+    def encode_timeline_event_tokens(self, events: dict[str, torch.Tensor]) -> torch.Tensor:
+        item = (
+            self.event_type_embedding(events["event_type"].long())
+            + self.event_direction_embedding(events["direction"].long())
+            + self.event_polarity_embedding(events["polarity"].long())
+            + self.event_horizon_embedding(events["horizon"].long())
+            + self.event_specificity_embedding(events["specificity"].long())
+            + self.event_relevance_embedding(events["relevance"].long())
+            + self.event_confidence_embedding(events["confidence"].long())
+            + self.event_source_embedding(events["source"].long())
+            + self.event_numeric_projection(events["numeric"].float())
+        )
+        if self.event_text_projection is not None and "text_embedding" in events:
+            item = item + self.event_text_projection(events["text_embedding"].float())
+        mask = events["mask"].bool().unsqueeze(-1)
+        return self.event_norm(item) * mask
+
+    def encode_timeline_events(self, events: dict[str, torch.Tensor]) -> torch.Tensor:
+        tokens = self.encode_timeline_event_tokens(events)
+        mask = events["mask"].bool()
+        seq_len = tokens.shape[1]
+        day_ids = torch.arange(seq_len, device=tokens.device).clamp(max=self.seq_len - 1)
+        day = self.event_day_embedding(day_ids).unsqueeze(0)
+        tokens = tokens + day * mask.unsqueeze(-1)
+        weights = mask.float().unsqueeze(-1)
+        denom = weights.sum(dim=1).clamp_min(1.0)
+        return torch.sum(tokens * weights, dim=1) / denom
+
+    def encode_event_branch(
+        self,
+        events: dict[str, torch.Tensor] | None,
+    ) -> tuple[torch.Tensor | None, torch.Tensor | None]:
+        if self.event_mode == "none" or events is None:
+            return None, None
+        if self.event_mode == "timeline":
+            return self.encode_timeline_events(events), events["mask"].bool().any(dim=1)
+        return None, None
+
+    def encode_summary_text(self, events: dict[str, torch.Tensor] | None) -> torch.Tensor | None:
+        if self.summary_text_projection is None or events is None or "summary_text_embedding" not in events:
+            return None
+        return self.summary_text_projection(events["summary_text_embedding"].float())
+
+    def encode_event_context(self, events: dict[str, torch.Tensor] | None) -> torch.Tensor | None:
+        if self.event_context_projection is None or events is None or "event_context" not in events:
+            return None
+        return self.event_context_projection(events["event_context"].float())
+
+    def encode_frequency(self, x_price: torch.Tensor) -> torch.Tensor | None:
+        if self.frequency_projection is None:
+            return None
+        centered = x_price.float() - x_price.float().mean(dim=1, keepdim=True)
+        magnitude = torch.fft.rfft(centered, dim=1).abs()
+        features = torch.log1p(magnitude).reshape(magnitude.shape[0], -1)
+        return self.frequency_projection(features)
+
+    def apply_modality_gate(
+        self,
+        parts: list[tuple[str, torch.Tensor]],
+    ) -> tuple[list[torch.Tensor], dict[str, torch.Tensor | list[str]] | None]:
+        if self.modality_gate is None:
+            return [tensor for _, tensor in parts], None
+        labels = [label for label, _ in parts]
+        stacked = torch.stack([tensor for _, tensor in parts], dim=1)
+        gate_input = stacked
+        if self.gate_context == "global":
+            context = stacked.mean(dim=1, keepdim=True).expand_as(stacked)
+            gate_input = torch.cat([stacked, context, stacked * context], dim=-1)
+        scores = self.modality_gate(gate_input).squeeze(-1)
+        if self.fusion_mode == "sigmoid_gated_append":
+            weights = torch.sigmoid(scores)
+            if self.gate_floor > 0:
+                weights = self.gate_floor + (1.0 - self.gate_floor) * weights
+        else:
+            weights = torch.softmax(scores, dim=1)
+            if self.gate_floor > 0:
+                num_modalities = weights.shape[1]
+                floor = min(self.gate_floor, (1.0 / num_modalities) - 1e-6)
+                weights = floor + (1.0 - floor * num_modalities) * weights
+        gated = stacked * weights.unsqueeze(-1)
+        return list(gated.unbind(dim=1)), {"labels": labels, "weights": weights}
+
+    def price_token_targets(self, x_price: torch.Tensor) -> torch.Tensor:
+        bsz, seq_len, _ = x_price.shape
+        if self.timeseries_tokenizer == "patch":
+            x_input = x_price.float().permute(0, 2, 1)
+            x_input = F.pad(x_input, (0, self.patch_stride), mode="replicate")
+            patches = x_input.unfold(dimension=-1, size=self.patch_len, step=self.patch_stride)
+            return patches.permute(0, 2, 3, 1).reshape(
+                bsz,
+                patches.shape[2],
+                self.patch_len * self.num_price_features,
+            )
+        if self.timeseries_tokenizer == "phase":
+            pad = self.phase_padded_len - seq_len
+            if pad > 0:
+                x_input = F.pad(x_price, (0, 0, 0, pad))
+            else:
+                x_input = x_price
+            return x_input.reshape(bsz, self.phase_cycles, self.phase_period, self.num_price_features).permute(
+                0, 2, 1, 3
+            ).reshape(bsz, self.phase_period, self.phase_cycles * self.num_price_features)
+        return x_price
+
+    def price_token_embeddings(self, x_price: torch.Tensor) -> torch.Tensor:
+        targets = self.price_token_targets(x_price)
+        if self.timeseries_tokenizer == "patch":
+            return self.patch_projection(targets) + self.position[:, : targets.shape[1], :]
+        if self.timeseries_tokenizer == "phase":
+            phase_ids = torch.arange(self.phase_period, device=x_price.device)
+            return self.phase_projection(targets) + self.phase_embedding(phase_ids).unsqueeze(0)
+        return self.price_projection(targets) + self.position[:, : targets.shape[1], :]
+
+    def encode_price(
+        self,
+        x_price: torch.Tensor,
+        price_mask: torch.Tensor | None = None,
+        return_tokens: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
+        x = self.price_token_embeddings(x_price)
+        if price_mask is not None:
+            price_mask = price_mask.to(device=x.device, dtype=torch.bool)
+            if price_mask.shape != x.shape[:2]:
+                raise ValueError(f"price_mask shape {tuple(price_mask.shape)} != token shape {tuple(x.shape[:2])}")
+            x = torch.where(price_mask.unsqueeze(-1), torch.zeros_like(x), x)
+        price_token_count = x.shape[1]
+        encoded = self.price_encoder(x)
+        price_tokens = encoded[:, :price_token_count, :]
+        if self.timeseries_tokenizer in {"patch", "phase"}:
+            price = encoded.mean(dim=1)
+        else:
+            price = encoded[:, -1, :]
+        if return_tokens:
+            return price, price_tokens
+        return price
+
+    def masked_price_token_reconstruction(
+        self,
+        x_price: torch.Tensor,
+        price_mask: torch.Tensor,
+    ) -> dict[str, torch.Tensor]:
+        target = self.price_token_embeddings(x_price).detach()
+        _price, prediction = self.encode_price(x_price, price_mask=price_mask, return_tokens=True)
+        price_mask = price_mask.to(device=prediction.device, dtype=torch.bool)
+        if not bool(price_mask.any()):
+            price_mask = torch.ones(price_mask.shape, device=prediction.device, dtype=torch.bool)
+        pred_masked = F.normalize(prediction[price_mask], dim=-1)
+        target_masked = F.normalize(target[price_mask], dim=-1)
+        loss = F.mse_loss(pred_masked, target_masked)
+        return {
+            "prediction": prediction,
+            "target": target,
+            "mask": price_mask,
+            "loss": loss,
+        }
+
+    def encode_evidence(self, evidence: dict[str, torch.Tensor]) -> torch.Tensor:
+        feature = evidence["feature"].long()
+        rank = torch.arange(feature.shape[1], device=feature.device).unsqueeze(0).expand_as(feature)
+        item = (
+            self.feature_embedding(feature)
+            + self.level_embedding(evidence["level"].long())
+            + self.trend_embedding(evidence["trend"].long())
+            + self.support_embedding(evidence["support"].long())
+            + self.strength_embedding(evidence["strength"].long())
+            + self.rank_embedding(rank)
+            + self.numeric_projection(evidence["numeric"].float())
+        )
+        mask = evidence["mask"].bool()
+        encoded = self.evidence_encoder(item, src_key_padding_mask=~mask)
+        scores = self.evidence_score(encoded).squeeze(-1).masked_fill(~mask, -1e4)
+        weights = torch.softmax(scores, dim=-1).unsqueeze(-1)
+        pooled = torch.sum(encoded * weights, dim=1)
+        return pooled + self.uncertainty_embedding(evidence["uncertainty"].long())
+
+    def encode_modality_parts(
+        self,
+        x_price: torch.Tensor,
+        evidence: dict[str, torch.Tensor],
+        events: dict[str, torch.Tensor] | None = None,
+        price_mask: torch.Tensor | None = None,
+    ) -> list[tuple[str, torch.Tensor]]:
+        price = self.encode_price(x_price, price_mask=price_mask)
+        frequency_vec = self.encode_frequency(x_price)
+        evidence_vec = None
+        if self.evidence_mode != "none":
+            evidence_vec = self.encode_evidence(evidence)
+        event_vec, _event_mask = self.encode_event_branch(events)
+        if self.evidence_mode == "none":
+            parts = [("time_series", price)]
+        else:
+            parts = [("time_series", price), ("evidence", evidence_vec), ("time_series_evidence", price * evidence_vec)]
+        if frequency_vec is not None:
+            parts.append(("frequency", frequency_vec))
+        if event_vec is not None:
+            parts.append(("event", event_vec))
+        summary_vec = self.encode_summary_text(events)
+        if summary_vec is not None:
+            parts.append(("summary_text", summary_vec))
+        event_context_vec = self.encode_event_context(events)
+        if event_context_vec is not None:
+            parts.append(("event_context", event_context_vec))
+        return parts
+
+    def apply_modality_token_transformer(
+        self,
+        parts: list[tuple[str, torch.Tensor]],
+    ) -> tuple[torch.Tensor, dict[str, torch.Tensor | list[str] | int]]:
+        if (
+            self.cls_token is None
+            or self.modality_type_embedding is None
+            or self.modality_token_encoder is None
+            or self.modality_token_norm is None
+        ):
+            raise RuntimeError("token_transformer fusion is not enabled for this model.")
+        labels = [label for label, _ in parts]
+        unknown = [label for label in labels if label not in self.modality_token_index]
+        if unknown:
+            raise ValueError(f"Unknown modality token labels: {unknown}")
+        stacked = torch.stack([tensor for _, tensor in parts], dim=1)
+        type_ids = torch.tensor(
+            [self.modality_token_index[label] for label in labels],
+            device=stacked.device,
+            dtype=torch.long,
+        )
+        tokens = stacked + self.modality_type_embedding(type_ids).unsqueeze(0)
+        cls_id = torch.tensor([self.modality_token_index["cls"]], device=stacked.device, dtype=torch.long)
+        cls = self.cls_token.expand(stacked.shape[0], -1, -1) + self.modality_type_embedding(cls_id).unsqueeze(0)
+        encoded = self.modality_token_encoder(torch.cat([cls, tokens], dim=1))
+        pooled = self.modality_token_norm(encoded[:, 0, :])
+        return pooled, {"labels": labels, "weights": None, "token_count": int(stacked.shape[1])}
+
+    def encode_sample(
+        self,
+        x_price: torch.Tensor,
+        evidence: dict[str, torch.Tensor],
+        events: dict[str, torch.Tensor] | None = None,
+        price_mask: torch.Tensor | None = None,
+        return_reconstruction: bool = False,
+        return_gate_weights: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        parts = self.encode_modality_parts(x_price, evidence, events=events, price_mask=price_mask)
+        if self.fusion_mode == "token_transformer":
+            emb, token_info = self.apply_modality_token_transformer(parts)
+            if return_reconstruction:
+                recon = (
+                    self.masked_price_token_reconstruction(x_price, price_mask)
+                    if price_mask is not None
+                    else None
+                )
+                if return_gate_weights:
+                    return emb, token_info, recon
+                return emb, recon
+            if return_gate_weights:
+                return emb, token_info
+            return emb
+        gated_parts, gate_info = self.apply_modality_gate(parts)
+        emb = torch.cat(gated_parts, dim=-1)
+        if return_reconstruction:
+            recon = (
+                self.masked_price_token_reconstruction(x_price, price_mask)
+                if price_mask is not None
+                else None
+            )
+            if return_gate_weights:
+                return emb, gate_info or {"labels": [label for label, _ in parts], "weights": None}, recon
+            return emb, recon
+        if return_gate_weights:
+            return emb, gate_info or {"labels": [label for label, _ in parts], "weights": None}
+        return emb
+
+    def classify_embedding(self, emb: torch.Tensor, use_retrieval: bool = True) -> torch.Tensor:
+        del use_retrieval  # Kept for callers that still pass the legacy argument.
+        return self.head(emb)
+
+    def forward(
+        self,
+        x_price: torch.Tensor,
+        evidence: dict[str, torch.Tensor],
+        events: dict[str, torch.Tensor] | None = None,
+        return_embedding: bool = False,
+        return_reconstruction: bool = False,
+        price_mask: torch.Tensor | None = None,
+        use_retrieval: bool = True,
+        return_gate_weights: bool = False,
+    ):
+        encoded = self.encode_sample(
+            x_price,
+            evidence,
+            events=events,
+            price_mask=price_mask,
+            return_reconstruction=return_reconstruction,
+            return_gate_weights=return_gate_weights,
+        )
+        reconstruction = None
+        if return_reconstruction and return_gate_weights:
+            emb, gate_info, reconstruction = encoded
+        elif return_reconstruction:
+            emb, reconstruction = encoded
+            gate_info = None
+        elif return_gate_weights:
+            emb, gate_info = encoded
+        else:
+            emb = encoded
+            gate_info = None
+        logits = self.classify_embedding(emb, use_retrieval=use_retrieval)
+        if return_reconstruction and return_embedding and return_gate_weights:
+            return logits, emb, gate_info, reconstruction
+        if return_reconstruction and return_embedding:
+            return logits, emb, reconstruction
+        if return_reconstruction and return_gate_weights:
+            return logits, gate_info, reconstruction
+        if return_reconstruction:
+            return logits, reconstruction
+        if return_embedding and return_gate_weights:
+            return logits, emb, gate_info
+        if return_gate_weights:
+            return logits, gate_info
+        if return_embedding:
+            return logits, emb
+        return logits
+
+
+def collate_to_device(batch, device: torch.device):
+    x_price, evidence, events, labels = batch
+    x_price = x_price.float().to(device)
+    evidence = {key: value.to(device) for key, value in evidence.items()}
+    events = {key: value.to(device) for key, value in events.items()}
+    labels = labels.long().to(device)
+    return x_price, evidence, events, labels
+
+
+def classification_metrics(y_true: np.ndarray, y_pred: np.ndarray, y_prob: np.ndarray, loss: float | None = None) -> dict:
+    metrics = {
+        "n": int(len(y_true)),
+        "accuracy": float(accuracy_score(y_true, y_pred)),
+        "f1_macro": float(f1_score(y_true, y_pred, average="macro")),
+        "f1_micro": float(f1_score(y_true, y_pred, average="micro")),
+        "auroc": float("nan"),
+    }
+    if loss is not None:
+        metrics["loss"] = float(loss)
+    try:
+        if y_prob.ndim == 2 and y_prob.shape[1] == 2:
+            metrics["auroc"] = float(roc_auc_score(y_true, y_prob[:, 1]))
+        else:
+            metrics["auroc"] = float(roc_auc_score(y_true, y_prob, multi_class="ovr", average="macro"))
+    except ValueError:
+        metrics["auroc"] = float("nan")
+    return metrics
+
+
+def evaluate(model, loader, criterion, device: torch.device, max_batches: int | None = None) -> dict:
+    model.eval()
+    losses, trues, preds, probs = [], [], [], []
+    with torch.no_grad():
+        for batch_idx, batch in enumerate(loader):
+            if max_batches is not None and batch_idx >= max_batches:
+                break
+            x_price, evidence, events, labels = collate_to_device(batch, device)
+            logits = model(x_price, evidence, events)
+            loss = criterion(logits, labels)
+            prob = F.softmax(logits, dim=-1)
+            losses.append(float(loss.item()))
+            trues.append(labels.detach().cpu())
+            preds.append(torch.argmax(prob, dim=-1).detach().cpu())
+            probs.append(prob.detach().cpu())
+    if not trues:
+        return {"n": 0, "accuracy": 0.0, "f1_macro": 0.0, "f1_micro": 0.0, "auroc": float("nan"), "loss": math.nan}
+    return classification_metrics(
+        torch.cat(trues).numpy(),
+        torch.cat(preds).numpy(),
+        torch.cat(probs).numpy(),
+        float(np.mean(losses)) if losses else math.nan,
+    )
+
+
+def collect_gate_stats(model, loader, device: torch.device, max_batches: int | None = None) -> dict | None:
+    if getattr(model, "modality_gate", None) is None:
+        return None
+    model.eval()
+    labels = None
+    total = 0
+    sums = None
+    active_sums = None
+    sq_sums = None
+    entropy_sum = 0.0
+    weight_sum_total = 0.0
+    with torch.no_grad():
+        for batch_idx, batch in enumerate(loader):
+            if max_batches is not None and batch_idx >= max_batches:
+                break
+            x_price, evidence, events, _labels = collate_to_device(batch, device)
+            _logits, gate_info = model(x_price, evidence, events, return_gate_weights=True)
+            if not gate_info or gate_info.get("weights") is None:
+                continue
+            weights = gate_info["weights"].detach().cpu()
+            if labels is None:
+                labels = list(gate_info["labels"])
+                sums = torch.zeros(weights.shape[1], dtype=torch.float64)
+                active_sums = torch.zeros(weights.shape[1], dtype=torch.float64)
+                sq_sums = torch.zeros(weights.shape[1], dtype=torch.float64)
+            sums += weights.double().sum(dim=0)
+            sq_sums += weights.double().square().sum(dim=0)
+            active_sums += (weights > 0.5).double().sum(dim=0)
+            clamped = weights.double().clamp(1e-8, 1.0 - 1e-8)
+            if getattr(model, "fusion_mode", None) == "sigmoid_gated_append":
+                entropy = -(clamped * torch.log(clamped) + (1.0 - clamped) * torch.log(1.0 - clamped)).mean(dim=1)
+                entropy = entropy / math.log(2.0)
+            else:
+                entropy = -(clamped * torch.log(clamped)).sum(dim=1) / math.log(max(2, weights.shape[1]))
+            entropy_sum += float(entropy.sum().item())
+            weight_sum_total += float(weights.double().sum(dim=1).sum().item())
+            total += int(weights.shape[0])
+    if labels is None or sums is None or active_sums is None or sq_sums is None or total == 0:
+        return None
+    means = (sums / total).tolist()
+    variances = (sq_sums / total - (sums / total).square()).clamp_min(0.0)
+    stds = torch.sqrt(variances).tolist()
+    active = (active_sums / total).tolist()
+    return {
+        "n": total,
+        "mean_weight": {label: float(value) for label, value in zip(labels, means)},
+        "std_weight": {label: float(value) for label, value in zip(labels, stds)},
+        "active_fraction_gt_0_5": {label: float(value) for label, value in zip(labels, active)},
+        "mean_active_modalities_gt_0_5": float(sum(active)),
+        "mean_gate_entropy": float(entropy_sum / total),
+        "mean_gate_sum": float(weight_sum_total / total),
+    }
+
+
+def train_epoch(
+    model,
+    loader,
+    criterion,
+    optimizer,
+    device: torch.device,
+    grad_clip: float,
+    gate_sparsity_lambda: float = 0.0,
+    max_batches: int | None = None,
+) -> float:
+    model.train()
+    losses = []
+    for batch_idx, batch in enumerate(loader):
+        if max_batches is not None and batch_idx >= max_batches:
+            break
+        x_price, evidence, events, labels = collate_to_device(batch, device)
+        optimizer.zero_grad(set_to_none=True)
+        if gate_sparsity_lambda > 0 and getattr(model, "fusion_mode", None) == "sigmoid_gated_append":
+            logits, gate_info = model(x_price, evidence, events, return_gate_weights=True)
+            loss = criterion(logits, labels)
+            if gate_info and gate_info.get("weights") is not None:
+                loss = loss + gate_sparsity_lambda * gate_info["weights"].mean()
+        else:
+            loss = criterion(model(x_price, evidence, events), labels)
+        loss.backward()
+        if grad_clip > 0:
+            nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+        optimizer.step()
+        losses.append(float(loss.item()))
+    return float(np.mean(losses)) if losses else math.nan
+
+
+TimeCAPStructuredOnlyModel = MyStructuredModel
+FNSPIDStructuredModel = MyStructuredModel
+
+
+def refresh_retrieval_memory(model: MyStructuredModel, loader, device: torch.device) -> None:
+    del model, loader, device
+    return None
+
+
+def load_initial_checkpoint(model: nn.Module, checkpoint_path: str | None) -> dict:
+    if not checkpoint_path:
+        return {"path": None, "loaded": 0, "skipped": 0}
+    path = Path(checkpoint_path)
+    try:
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    except TypeError:
+        checkpoint = torch.load(path, map_location="cpu")
+    state = checkpoint.get("state_dict", checkpoint) if isinstance(checkpoint, dict) else checkpoint
+    if not isinstance(state, dict):
+        raise ValueError(f"Unsupported checkpoint format: {path}")
+    current = model.state_dict()
+    compatible = {
+        key: value
+        for key, value in state.items()
+        if key in current and tuple(value.shape) == tuple(current[key].shape)
+    }
+    skipped = len(state) - len(compatible)
+    model.load_state_dict(compatible, strict=False)
+    return {"path": str(path), "loaded": len(compatible), "skipped": skipped}
+
+
+def trainable_parameters(model: nn.Module):
+    return [parameter for parameter in model.parameters() if parameter.requires_grad]
+
+
+def load_event_text_embedding_bank(path: str | None) -> tuple[dict[str, np.ndarray], int, dict]:
+    if not path:
+        return {}, 0, {"path": None, "loaded": 0, "embedding_dim": 0}
+    data = np.load(Path(path), allow_pickle=False)
+    sample_ids = [str(value) for value in data["sample_ids"].tolist()]
+    embeddings = np.asarray(data["embeddings"], dtype=np.float32)
+    if embeddings.ndim != 3:
+        raise ValueError(f"Expected embeddings with shape [sample, seq, dim], got {embeddings.shape}")
+    if len(sample_ids) != embeddings.shape[0]:
+        raise ValueError(f"sample_ids length {len(sample_ids)} != embedding rows {embeddings.shape[0]}")
+    bank = {sample_id: embeddings[idx] for idx, sample_id in enumerate(sample_ids)}
+    return bank, int(embeddings.shape[-1]), {
+        "path": str(path),
+        "loaded": len(bank),
+        "shape": list(embeddings.shape),
+        "embedding_dim": int(embeddings.shape[-1]),
+    }
+
+
+def load_summary_text_embedding_bank(path: str | None) -> tuple[dict[str, np.ndarray], int, dict]:
+    if not path:
+        return {}, 0, {"path": None, "loaded": 0, "embedding_dim": 0}
+    data = np.load(Path(path), allow_pickle=False)
+    sample_ids = [str(value) for value in data["sample_ids"].tolist()]
+    embeddings = np.asarray(data["embeddings"], dtype=np.float32)
+    if embeddings.ndim != 2:
+        raise ValueError(f"Expected summary embeddings with shape [sample, dim], got {embeddings.shape}")
+    if len(sample_ids) != embeddings.shape[0]:
+        raise ValueError(f"sample_ids length {len(sample_ids)} != embedding rows {embeddings.shape[0]}")
+    bank = {sample_id: embeddings[idx] for idx, sample_id in enumerate(sample_ids)}
+    return bank, int(embeddings.shape[-1]), {
+        "path": str(path),
+        "loaded": len(bank),
+        "shape": list(embeddings.shape),
+        "embedding_dim": int(embeddings.shape[-1]),
+    }
+
+
+def load_event_context_feature_bank(path: str | None) -> tuple[dict[str, np.ndarray], int, dict]:
+    if not path:
+        return {}, 0, {"path": None, "loaded": 0, "feature_dim": 0}
+    data = np.load(Path(path), allow_pickle=True)
+    required = {"sample_ids", "features"}
+    missing = required.difference(data.files)
+    if missing:
+        raise ValueError(f"Event-context feature file is missing arrays: {sorted(missing)}")
+    sample_ids = [str(value) for value in data["sample_ids"].tolist()]
+    features = np.asarray(data["features"], dtype=np.float32)
+    if features.ndim != 2:
+        raise ValueError(f"Expected event-context features with shape [sample, dim], got {features.shape}")
+    if len(sample_ids) != features.shape[0]:
+        raise ValueError(f"sample_ids length {len(sample_ids)} != feature rows {features.shape[0]}")
+    feature_names = [str(value) for value in data["feature_names"].tolist()] if "feature_names" in data.files else []
+    bank = {sample_id: features[idx] for idx, sample_id in enumerate(sample_ids)}
+    return bank, int(features.shape[-1]), {
+        "path": str(path),
+        "loaded": len(bank),
+        "shape": list(features.shape),
+        "feature_dim": int(features.shape[-1]),
+        "feature_names": feature_names,
+    }
+
+
+def build_datasets(
+    records: list[dict],
+    top_k: int,
+    price_features: tuple[str, ...],
+    event_text_embeddings: dict[str, np.ndarray] | None = None,
+    event_text_dim: int = 0,
+    summary_text_embeddings: dict[str, np.ndarray] | None = None,
+    summary_text_dim: int = 0,
+    event_context_features: dict[str, np.ndarray] | None = None,
+    event_context_dim: int = 0,
+    class_names: tuple[str, ...] | list[str] = LABEL_NAMES,
+):
+    train_records = [row for row in records if row["split"] == "train"]
+    if not train_records:
+        raise RuntimeError("Need non-empty train split.")
+    price_values = np.concatenate([record_to_price(row, price_features) for row in train_records], axis=0)
+    price_mean, price_std = safe_stats(price_values)
+
+    vocabs = build_vocabs()
+    evidence_values = []
+    event_values = []
+    for row in train_records:
+        ev = record_to_evidence(row, vocabs, top_k)
+        evidence_values.append(ev["numeric"])
+        events = record_to_events(row, vocabs)
+        event_values.append(events["numeric"])
+    evidence_mean, evidence_std = safe_stats(np.concatenate(evidence_values, axis=0))
+    event_mean, event_std = safe_stats(np.concatenate(event_values, axis=0))
+    event_context_mean = np.zeros((event_context_dim,), dtype=np.float32)
+    event_context_std = np.ones((event_context_dim,), dtype=np.float32)
+    if event_context_dim > 0:
+        event_context_features = event_context_features or {}
+        context_values = []
+        for row in train_records:
+            context = event_context_features.get(str(row.get("sample_id", "")))
+            if context is not None:
+                context_values.append(np.asarray(context, dtype=np.float32))
+        if context_values:
+            event_context_mean, event_context_std = safe_stats(np.stack(context_values, axis=0))
+
+    return {
+        split: FNSPIDStructuredDataset(
+            records,
+            split,
+            price_mean,
+            price_std,
+            evidence_mean,
+            evidence_std,
+            event_mean,
+            event_std,
+            top_k,
+            vocabs,
+            price_features,
+            event_text_embeddings,
+            event_text_dim,
+            summary_text_embeddings,
+            summary_text_dim,
+            event_context_features,
+            event_context_dim,
+            event_context_mean,
+            event_context_std,
+            class_names,
+        )
+        for split in ("train", "val", "test")
+    }
+
+
+def class_weight_tensor(train_data: FNSPIDStructuredDataset, device: torch.device) -> torch.Tensor:
+    freq = np.asarray(train_data.class_freq, dtype=np.float32)
+    freq = np.maximum(freq, 1.0)
+    weights = freq.sum() / (len(freq) * freq)
+    return torch.tensor(weights, dtype=torch.float32, device=device)
+
+
+def run_dir_for(args) -> Path:
+    if args.run_name:
+        return Path(args.output_root) / args.run_name
+    if args.timecap_dataset != "none":
+        return Path(args.output_root) / (
+            f"{args.timecap_dataset}_timecap_structured_"
+            f"ev{args.evidence_mode}_{args.fusion_mode}_seed{args.seed}_dm{args.d_model}_lr{args.learning_rate:g}"
+        )
+    return Path(args.output_root) / f"fnspid_se_{args.evidence_mode}_seed{args.seed}_dm{args.d_model}_lr{args.learning_rate:g}"
+
+
+def main() -> None:
+    args = parse_args()
+    timecap_dataset = args.timecap_dataset != "none"
+    if timecap_dataset and args.evidence_mode == "structured":
+        print(
+            json.dumps(
+                {
+                    "warning": "TimeCAP finance adapter has no external structured evidence; using evidence_mode=none.",
+                    "requested_timecap_dataset": args.timecap_dataset,
+                },
+                ensure_ascii=True,
+            )
+        )
+        args.evidence_mode = "none"
+    if args.event_mode != "none" and args.evidence_mode != "none" and not args.allow_external_overlap:
+        raise ValueError(
+            "event features and structured evidence both derive from external/news evidence. "
+            "Use --evidence_mode none for the strict event branch, or pass "
+            "--allow_external_overlap only for a non-main ablation."
+        )
+    set_seed(args.seed)
+    device = choose_device()
+    if timecap_dataset:
+        records, timecap_meta = load_timecap_records(args.timecap_dataset, args.timecap_data_root)
+        dataset_name = args.timecap_dataset
+        records, strict_protocol_info = apply_strict_manifest_splits(records, dataset_name, args.strict_manifest)
+        data_source = {
+            "type": timecap_meta["type"],
+            "dataset": args.timecap_dataset,
+            "data_root": str(Path(args.timecap_data_root)),
+        }
+        valid_price_features = timecap_meta["price_features"]
+        class_names = timecap_meta["class_names"]
+    else:
+        records = list(read_jsonl(Path(args.input)))
+        dataset_name = "fnspid_subset"
+        strict_protocol_info = {"enabled": False}
+        data_source = {
+            "type": "fnspid_jsonl",
+            "input": str(Path(args.input)),
+        }
+        valid_price_features = PRICE_FEATURES
+        class_names = LABEL_NAMES
+    if not records:
+        raise RuntimeError(f"No records for {data_source}")
+
+    price_features = parse_price_features(args.price_features, valid_features=valid_price_features)
+    event_text_embeddings, event_text_dim, event_text_info = load_event_text_embedding_bank(args.event_text_embedding_path)
+    if event_text_dim:
+        args.event_text_embedding_dim = event_text_dim
+    summary_text_embeddings, summary_text_dim, summary_text_info = load_summary_text_embedding_bank(
+        args.summary_text_embedding_path if args.summary_text_mode != "none" else None
+    )
+    if summary_text_dim:
+        args.summary_text_embedding_dim = summary_text_dim
+    if args.summary_text_mode != "none" and args.summary_text_embedding_dim <= 0:
+        raise ValueError("--summary_text_mode append requires --summary_text_embedding_path with non-empty embeddings.")
+    event_context_features, event_context_dim, event_context_info = load_event_context_feature_bank(
+        args.event_context_path if args.event_context_mode != "none" else None
+    )
+    if event_context_dim:
+        args.event_context_dim = event_context_dim
+    if args.event_context_mode != "none" and args.event_context_dim <= 0:
+        raise ValueError("--event_context_mode append requires --event_context_path with non-empty features.")
+    top_k = len(records[0]["evidence_state"]["evidence"])
+    args.seq_len = len(records[0]["x_price"])
+    datasets = build_datasets(
+        records,
+        top_k,
+        price_features,
+        event_text_embeddings=event_text_embeddings,
+        event_text_dim=event_text_dim,
+        summary_text_embeddings=summary_text_embeddings,
+        summary_text_dim=summary_text_dim,
+        event_context_features=event_context_features,
+        event_context_dim=event_context_dim,
+        class_names=class_names,
+    )
+    if not datasets["test"]:
+        raise RuntimeError("Need non-empty test split.")
+    loaders = {
+        split: DataLoader(
+            ds,
+            batch_size=args.batch_size,
+            shuffle=(split == "train"),
+            num_workers=args.num_workers,
+            drop_last=False,
+        )
+        for split, ds in datasets.items()
+    }
+
+    args.num_classes = len(class_names)
+    model = MyStructuredModel(
+        args,
+        top_k=top_k,
+        num_price_features=len(price_features),
+        num_classes=len(class_names),
+    ).float().to(device)
+    init_checkpoint_info = load_initial_checkpoint(model, args.init_checkpoint)
+    trainable_count = sum(p.numel() for p in model.parameters() if p.requires_grad)
+    freeze_info = {"trainable_parameters": trainable_count, "frozen_parameters": 0}
+    if args.loss_type == "weighted":
+        criterion = nn.CrossEntropyLoss(weight=class_weight_tensor(datasets["train"], device))
+    else:
+        criterion = nn.CrossEntropyLoss()
+    params = trainable_parameters(model)
+    if not params:
+        raise RuntimeError("No trainable parameters remain after freezing.")
+    optimizer = torch.optim.AdamW(params, lr=args.learning_rate, weight_decay=args.weight_decay)
+    refresh_retrieval_memory(model, loaders["train"], device)
+
+    run_dir = run_dir_for(args)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    best_state = None
+    best_epoch = 0
+    best_score = -float("inf")
+    stale = 0
+    history = []
+
+    for epoch in range(1, args.epochs + 1):
+        train_loss = train_epoch(
+            model,
+            loaders["train"],
+            criterion,
+            optimizer,
+            device,
+            args.grad_clip,
+            args.gate_sparsity_lambda,
+            args.max_train_batches,
+        )
+        refresh_retrieval_memory(model, loaders["train"], device)
+        val_metrics = evaluate(model, loaders["val"], criterion, device, args.max_eval_batches) if len(datasets["val"]) else {"f1_macro": -train_loss}
+        record = {
+            "epoch": epoch,
+            "train_loss": train_loss,
+            **{f"val_{key}": value for key, value in val_metrics.items()},
+        }
+        history.append(record)
+        print(json.dumps(record, ensure_ascii=True, allow_nan=True))
+        score = val_metrics["f1_macro"]
+        if score > best_score:
+            best_score = score
+            best_epoch = epoch
+            stale = 0
+            best_state = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
+            torch.save(best_state, run_dir / "best_model.pth")
+        else:
+            stale += 1
+            if stale >= args.patience:
+                break
+
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    refresh_retrieval_memory(model, loaders["train"], device)
+    val_metrics = evaluate(model, loaders["val"], criterion, device, args.max_eval_batches) if len(datasets["val"]) else None
+    test_metrics = evaluate(model, loaders["test"], criterion, device, args.max_eval_batches)
+    test_gate_stats = collect_gate_stats(model, loaders["test"], device, args.max_eval_batches)
+    summary = {
+        "dataset": dataset_name,
+        "method": "structured_evidence_only",
+        "model_class": "MyStructuredModel",
+        "protocol_scope": "strict_dev_encoder" if strict_protocol_info.get("enabled") else "standard",
+        "strict_protocol": strict_protocol_info,
+        "input": data_source.get("input"),
+        "data_source": data_source,
+        "run_dir": str(run_dir),
+        "seed": args.seed,
+        "device": str(device),
+        "evidence_mode": args.evidence_mode,
+        "price_features": list(price_features),
+        "num_price_features": len(price_features),
+        "timeseries_tokenizer": args.timeseries_tokenizer,
+        "patch_len": args.patch_len,
+        "patch_stride": args.patch_stride,
+        "phase_period": args.phase_period,
+        "frequency_mode": args.frequency_mode,
+        "fusion_mode": args.fusion_mode,
+        "event_mode": args.event_mode,
+        "event_text_embeddings": event_text_info,
+        "summary_text_mode": args.summary_text_mode,
+        "summary_text_embeddings": summary_text_info,
+        "event_context_mode": args.event_context_mode,
+        "event_context_features": event_context_info,
+        "init_checkpoint": init_checkpoint_info,
+        "freeze_info": freeze_info,
+        "sizes": {split: len(ds) for split, ds in datasets.items()},
+        "class_names": list(class_names),
+        "train_class_freq": datasets["train"].class_freq.tolist(),
+        "pruned_modules": [
+            "legacy_frequency_token_branch",
+            *(["gate_fusion"] if args.fusion_mode == "append" else []),
+            "learnable_retrieval_memory",
+            "masked_reconstruction_ttt",
+            "event_stats_residual",
+            "supervised_contrastive_retrieval_loss",
+        ],
+        "active_modules": [
+            *(["samplewise_softmax_modality_gate"] if args.fusion_mode == "gated_append" else []),
+            *(["gated_attention_inspired_sigmoid_modality_gate"] if args.fusion_mode == "sigmoid_gated_append" else []),
+            *(["modality_token_transformer_fusion"] if args.fusion_mode == "token_transformer" else []),
+            *(["train_time_event_context_adapter"] if args.event_context_mode != "none" else []),
+        ],
+        "model": {
+            "d_model": args.d_model,
+            "num_classes": len(class_names),
+            "seq_len": args.seq_len,
+            "price_features": list(price_features),
+            "num_price_features": len(price_features),
+            "n_heads": args.n_heads,
+            "layers": args.layers,
+            "dropout": args.dropout,
+            "timeseries_tokenizer": args.timeseries_tokenizer,
+            "patch_len": args.patch_len,
+            "patch_stride": args.patch_stride,
+            "phase_period": args.phase_period,
+            "frequency_mode": args.frequency_mode,
+            "fusion_mode": args.fusion_mode,
+            "event_mode": args.event_mode,
+            "event_text_embedding_dim": args.event_text_embedding_dim,
+            "summary_text_mode": args.summary_text_mode,
+            "summary_text_embedding_dim": args.summary_text_embedding_dim,
+            "event_context_mode": args.event_context_mode,
+            "event_context_dim": args.event_context_dim,
+            "gate_context": args.gate_context,
+            "gate_floor": args.gate_floor,
+            "gate_init_bias": args.gate_init_bias,
+        },
+        "optimization": {
+            "epochs_requested": args.epochs,
+            "epochs_ran": len(history),
+            "batch_size": args.batch_size,
+            "learning_rate": args.learning_rate,
+            "weight_decay": args.weight_decay,
+            "loss_type": args.loss_type,
+            "gate_sparsity_lambda": args.gate_sparsity_lambda,
+            "init_checkpoint": args.init_checkpoint,
+            "max_train_batches": args.max_train_batches,
+            "max_eval_batches": args.max_eval_batches,
+        },
+        "best_epoch": best_epoch,
+        "best_val_metrics": val_metrics,
+        "test_metrics": test_metrics,
+        "test_metric_scope": "strict_dev" if strict_protocol_info.get("enabled") else "standard_test",
+        "test_gate_stats": test_gate_stats,
+        "history": history,
+    }
+    write_json(run_dir / "summary.json", summary)
+    print(json.dumps({"saved": str(run_dir / "summary.json"), "test_metrics": test_metrics}, ensure_ascii=True, allow_nan=True, indent=2))
+
+
+if __name__ == "__main__":
+    main()

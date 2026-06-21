@@ -1,0 +1,17 @@
+{
+  "base_url": "https://api.deepseek.com",
+  "cache_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_llm_reflection/fnspid_reflect_v1/deepseek-v4-flash",
+  "dataset": "fnspid_subset",
+  "failed": 0,
+  "failures": [],
+  "generated": 40,
+  "input": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_llm_structured.jsonl",
+  "mode": "online",
+  "model": "deepseek-v4-flash",
+  "output": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_llm_structured_reflect.jsonl",
+  "records_seen": 40,
+  "records_written": 40,
+  "reused": 0,
+  "thinking_type": "disabled",
+  "variant": "fnspid_reflect_v1"
+}

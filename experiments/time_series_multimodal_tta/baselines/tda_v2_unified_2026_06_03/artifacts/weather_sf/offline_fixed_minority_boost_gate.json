@@ -1,0 +1,467 @@
+{
+  "base_test_metrics_before_evidence_context": {
+    "accuracy": 0.5851063829787234,
+    "auroc": 0.6586775454699983,
+    "f1_macro": 0.5643882006951252,
+    "f1_micro": 0.5851063829787234,
+    "n": 376
+  },
+  "base_test_metrics_before_incontext_tta": {
+    "accuracy": 0.5851063829787234,
+    "adaptive_power": 1.0,
+    "alpha": 0.0,
+    "auroc": 0.6586775454699983,
+    "base_confidence_threshold": 1.0,
+    "cache_coverage": 0.0,
+    "cache_logit_mode": "prior_log_probs",
+    "cache_similarity_mode": "query_cache_gate",
+    "cache_update_mode": "fixed",
+    "confidence_threshold": 0.0,
+    "f1_macro": 0.5643882006951252,
+    "f1_micro": 0.5851063829787234,
+    "k": 0,
+    "n": 376,
+    "prior_tau": 0.0,
+    "temperature": 0.0
+  },
+  "best_tda_tune": {
+    "accuracy": 0.6613756613756614,
+    "adaptive_power": 1.0,
+    "alpha": 0.1,
+    "auroc": 0.6920508944318469,
+    "base_confidence_threshold": 1.0,
+    "cache_coverage": 0.7857142686843872,
+    "cache_logit_mode": "prior_log_probs",
+    "cache_similarity_mode": "query_cache_gate",
+    "cache_update_mode": "fixed",
+    "confidence_threshold": 0.67,
+    "f1_macro": 0.641025641025641,
+    "f1_micro": 0.6613756613756614,
+    "k": 10,
+    "n": 378,
+    "prior_tau": 0.0,
+    "selection_best_nonbase_gain": 0.004265886618827763,
+    "selection_guard": "selected_best",
+    "selection_min_delta": 0.0,
+    "temperature": 0.05
+  },
+  "best_tune": {
+    "accuracy": 0.6613756613756614,
+    "adaptive_power": 1.0,
+    "alpha": 0.1,
+    "auroc": 0.6920508944318469,
+    "base_confidence_threshold": 1.0,
+    "cache_coverage": 0.7857142686843872,
+    "cache_logit_mode": "prior_log_probs",
+    "cache_similarity_mode": "query_cache_gate",
+    "cache_update_mode": "fixed",
+    "confidence_threshold": 0.67,
+    "f1_macro": 0.641025641025641,
+    "f1_micro": 0.6613756613756614,
+    "k": 10,
+    "n": 378,
+    "prior_tau": 0.0,
+    "selection_best_nonbase_gain": 0.004265886618827763,
+    "selection_guard": "selected_best",
+    "selection_min_delta": 0.0,
+    "temperature": 0.05
+  },
+  "cache": {
+    "test_cache_label_counts": [
+      903,
+      226
+    ],
+    "test_cache_n": 1129,
+    "test_cache_split_ranges": {
+      "train": {
+        "end": 1129,
+        "n": 1129,
+        "start": 0
+      }
+    },
+    "tune_exclude_self_start": null,
+    "tune_label_counts": [
+      903,
+      226
+    ],
+    "tune_n": 1129,
+    "tune_split_ranges": {
+      "train": {
+        "end": 1129,
+        "n": 1129,
+        "start": 0
+      }
+    }
+  },
+  "cache_splits": [
+    "train"
+  ],
+  "checkpoint": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/runs_fnspid_structured/weather_sf_price_freq_gate_e50_seed2026/best_model.pth",
+  "dataset": "weather_sf",
+  "evidence_context_adapter": {
+    "c": 0.01,
+    "enabled": true,
+    "expert_test_metrics": {
+      "accuracy": 0.5851063829787234,
+      "auroc": 0.6478667346591875,
+      "f1_macro": 0.5702101468390046,
+      "f1_micro": 0.5851063829787234,
+      "n": 376
+    },
+    "expert_tune_metrics": {
+      "accuracy": 0.5158730158730159,
+      "auroc": 0.5424540186444948,
+      "f1_macro": 0.5061645547028377,
+      "f1_micro": 0.5158730158730159,
+      "n": 378
+    },
+    "feature_dim": 28,
+    "feature_names": [
+      "support_count_neutral",
+      "support_score_neutral",
+      "support_count_not_rain",
+      "support_score_not_rain",
+      "support_count_rain",
+      "support_score_rain",
+      "support_signed_mean",
+      "support_signed_max",
+      "support_signed_min",
+      "trend_count_falling",
+      "trend_count_stable",
+      "trend_count_rising",
+      "strength_count_low",
+      "strength_count_medium",
+      "strength_count_high",
+      "uncertainty_low",
+      "uncertainty_medium",
+      "uncertainty_high",
+      "evidence_delta_mean",
+      "evidence_delta_std",
+      "evidence_score_mean",
+      "evidence_score_max",
+      "ts_delta_scaled_mean",
+      "ts_delta_scaled_std",
+      "ts_delta_scaled_max",
+      "ts_delta_scaled_min",
+      "ts_last_mean",
+      "ts_last_std"
+    ],
+    "feature_path": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/data/timecap/evidence_context_features.npz",
+    "gate_weight": 0.0,
+    "selection_metric": "f1_macro",
+    "train_n": 1129,
+    "tune_metrics": {
+      "accuracy": 0.6534391534391535,
+      "auroc": 0.7094671201814059,
+      "f1_macro": 0.6367597544068132,
+      "f1_micro": 0.6534391534391535,
+      "n": 378
+    },
+    "type": "posthoc_logreg_evidence_context_expert"
+  },
+  "method": "test_time_incontext_tta",
+  "model": {
+    "d_model": 64,
+    "dropout": 0.1,
+    "event_mode": "none",
+    "event_text_embedding_dim": 0,
+    "frequency_mode": "append",
+    "fusion_mode": "sigmoid_gated_append",
+    "gate_context": "global",
+    "gate_floor": 0.05,
+    "gate_init_bias": 1.0,
+    "layers": 1,
+    "n_heads": 4,
+    "num_classes": 2,
+    "num_price_features": 5,
+    "patch_encoder": "daily",
+    "phase_period": 5,
+    "price_features": [
+      "temperature",
+      "dew_point",
+      "humidity",
+      "wind_speed",
+      "pressure"
+    ],
+    "seq_len": 24,
+    "summary_text_embedding_dim": 0,
+    "summary_text_mode": "none"
+  },
+  "offline_llm": {
+    "enabled": true,
+    "fallback_source": "base",
+    "fixed_beta_values": [
+      1.0
+    ],
+    "fixed_class_beta_values": [],
+    "fixed_confidence_threshold": 0.67,
+    "fixed_source_beta_values": [],
+    "fixed_support_cache_confidence_threshold": 0.67,
+    "fusion_mode": "minority_boost_agreement_gate",
+    "incontext_k": 5,
+    "label_confidence": 0.85,
+    "llm_selection_usage": "none; LLM/in-context predictions are not loaded for tune/val",
+    "loaded_predictions": {
+      "incontext": 1784
+    },
+    "protocol": "test_time",
+    "protocol_scope": "main",
+    "reliable_gate_cache_mode": "probs",
+    "source": "incontext",
+    "sources": [
+      "incontext"
+    ],
+    "split": "test",
+    "test_coverage": 1.0,
+    "test_mean_confidence": 0.8500002026557922
+  },
+  "protocol_scope": "main",
+  "run_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/runs_fnspid_structured/weather_sf_price_freq_gate_e50_seed2026",
+  "search": {
+    "adaptive_power_values": [
+      1.0
+    ],
+    "alpha_values": [
+      0.1
+    ],
+    "base_confidence_threshold_values": [
+      1.0
+    ],
+    "cache_logit_mode": "prior_log_probs",
+    "cache_similarity_mode": "query_cache_gate",
+    "cache_update_mode": "fixed",
+    "confidence_threshold_values": [
+      0.67
+    ],
+    "k_values": [
+      10
+    ],
+    "offline_llm_confidence_threshold_values": [
+      0.67
+    ],
+    "offline_llm_fallback_source": "base",
+    "offline_llm_fusion_mode": "minority_boost_agreement_gate",
+    "offline_llm_label_confidence": 0.85,
+    "offline_llm_protocol": "test_time",
+    "prior_tau_values": [
+      0.0
+    ],
+    "reliable_gate_cache_confidence_threshold_values": [
+      0.67
+    ],
+    "reliable_gate_cache_mode": "probs",
+    "selection_min_delta": 0.0,
+    "temperature_values": [
+      0.05
+    ],
+    "trend_similarity_weight": 0.5
+  },
+  "selection_metric": "f1_macro",
+  "summary_text_embeddings": {
+    "embedding_dim": 0,
+    "loaded": 0,
+    "path": null
+  },
+  "test_cache_splits": [
+    "train"
+  ],
+  "test_delta": {
+    "accuracy": 0.13297872340425532,
+    "auroc": 0.07061023287438373,
+    "f1_macro": 0.10832234982386046,
+    "f1_micro": 0.13297872340425532
+  },
+  "test_grid": [
+    {
+      "accuracy": 0.7180851063829787,
+      "adaptive_power": 1.0,
+      "alpha": 0.1,
+      "auroc": 0.7292877783443821,
+      "base_confidence_threshold": 1.0,
+      "cache_coverage": 0.792553186416626,
+      "cache_logit_mode": "prior_log_probs",
+      "cache_similarity_mode": "query_cache_gate",
+      "cache_update_mode": "fixed",
+      "confidence_threshold": 0.67,
+      "f1_macro": 0.6727105505189857,
+      "f1_micro": 0.7180851063829787,
+      "k": 10,
+      "llm_beta": 1.0,
+      "llm_cache_agreement_rate": 0.7154255319148937,
+      "llm_class_beta": [
+        1.0,
+        1.0
+      ],
+      "llm_confidence_threshold": 0.67,
+      "llm_mean_confidence": 0.8500002026557922,
+      "llm_parse_rate": 1.0,
+      "llm_source_beta": [
+        1.0
+      ],
+      "llm_source_names": [
+        "incontext"
+      ],
+      "llm_tda_agreement_rate": 0.5771276595744681,
+      "n": 376,
+      "offline_llm_fallback_source": "base",
+      "offline_llm_fusion_mode": "minority_boost_agreement_gate",
+      "prior_tau": 0.0,
+      "reliable_gate_cache_confidence_threshold": 0.67,
+      "reliable_gate_cache_mode": "probs",
+      "reliable_gate_coverage": 0.8457446694374084,
+      "tda_mean_confidence": 0.6216484904289246,
+      "temperature": 0.05
+    }
+  ],
+  "test_metrics": {
+    "accuracy": 0.7180851063829787,
+    "adaptive_power": 1.0,
+    "alpha": 0.1,
+    "auroc": 0.7292877783443821,
+    "base_confidence_threshold": 1.0,
+    "cache_coverage": 0.792553186416626,
+    "cache_logit_mode": "prior_log_probs",
+    "cache_similarity_mode": "query_cache_gate",
+    "cache_update_mode": "fixed",
+    "confidence_threshold": 0.67,
+    "f1_macro": 0.6727105505189857,
+    "f1_micro": 0.7180851063829787,
+    "k": 10,
+    "llm_beta": 1.0,
+    "llm_cache_agreement_rate": 0.7154255319148937,
+    "llm_class_beta": [
+      1.0,
+      1.0
+    ],
+    "llm_confidence_threshold": 0.67,
+    "llm_mean_confidence": 0.8500002026557922,
+    "llm_parse_rate": 1.0,
+    "llm_source_beta": [
+      1.0
+    ],
+    "llm_source_names": [
+      "incontext"
+    ],
+    "llm_tda_agreement_rate": 0.5771276595744681,
+    "n": 376,
+    "offline_llm_fallback_source": "base",
+    "offline_llm_fusion_mode": "minority_boost_agreement_gate",
+    "prior_tau": 0.0,
+    "reliable_gate_cache_confidence_threshold": 0.67,
+    "reliable_gate_cache_mode": "probs",
+    "reliable_gate_coverage": 0.8457446694374084,
+    "tda_mean_confidence": 0.6216484904289246,
+    "temperature": 0.05
+  },
+  "test_metrics_before_tda_cache": {
+    "accuracy": 0.5851063829787234,
+    "auroc": 0.6586775454699983,
+    "f1_macro": 0.5643882006951252,
+    "f1_micro": 0.5851063829787234,
+    "n": 376
+  },
+  "test_split": "test",
+  "test_tda_delta": {
+    "accuracy": 0.03191489361702127,
+    "auroc": 0.004521502634710073,
+    "f1_macro": 0.024720259372263964,
+    "f1_micro": 0.03191489361702127
+  },
+  "test_tda_metrics_before_incontext_tta": {
+    "accuracy": 0.6170212765957447,
+    "adaptive_power": 1.0,
+    "alpha": 0.1,
+    "auroc": 0.6631990481047084,
+    "base_confidence_threshold": 1.0,
+    "cache_coverage": 0.792553186416626,
+    "cache_logit_mode": "prior_log_probs",
+    "cache_similarity_mode": "query_cache_gate",
+    "cache_update_mode": "fixed",
+    "confidence_threshold": 0.67,
+    "f1_macro": 0.5891084600673892,
+    "f1_micro": 0.6170212765957447,
+    "k": 10,
+    "n": 376,
+    "prior_tau": 0.0,
+    "temperature": 0.05
+  },
+  "test_time_incontext_tta": {
+    "enabled": true,
+    "fallback_source": "base",
+    "fixed_beta_values": [
+      1.0
+    ],
+    "fixed_class_beta_values": [],
+    "fixed_confidence_threshold": 0.67,
+    "fixed_source_beta_values": [],
+    "fixed_support_cache_confidence_threshold": 0.67,
+    "fusion_mode": "minority_boost_agreement_gate",
+    "incontext_k": 5,
+    "label_confidence": 0.85,
+    "llm_selection_usage": "none; LLM/in-context predictions are not loaded for tune/val",
+    "loaded_predictions": {
+      "incontext": 1784
+    },
+    "protocol": "test_time",
+    "protocol_scope": "main",
+    "reliable_gate_cache_mode": "probs",
+    "source": "incontext",
+    "sources": [
+      "incontext"
+    ],
+    "split": "test",
+    "test_coverage": 1.0,
+    "test_mean_confidence": 0.8500002026557922
+  },
+  "tune_grid": [
+    {
+      "accuracy": 0.6534391534391535,
+      "adaptive_power": 1.0,
+      "alpha": 0.0,
+      "auroc": 0.7094671201814059,
+      "base_confidence_threshold": 1.0,
+      "cache_coverage": 0.0,
+      "cache_logit_mode": "prior_log_probs",
+      "cache_similarity_mode": "query_cache_gate",
+      "cache_update_mode": "fixed",
+      "confidence_threshold": 0.0,
+      "f1_macro": 0.6367597544068132,
+      "f1_micro": 0.6534391534391535,
+      "k": 0,
+      "n": 378,
+      "prior_tau": 0.0,
+      "temperature": 0.0
+    },
+    {
+      "accuracy": 0.6613756613756614,
+      "adaptive_power": 1.0,
+      "alpha": 0.1,
+      "auroc": 0.6920508944318469,
+      "base_confidence_threshold": 1.0,
+      "cache_coverage": 0.7857142686843872,
+      "cache_logit_mode": "prior_log_probs",
+      "cache_similarity_mode": "query_cache_gate",
+      "cache_update_mode": "fixed",
+      "confidence_threshold": 0.67,
+      "f1_macro": 0.641025641025641,
+      "f1_micro": 0.6613756613756614,
+      "k": 10,
+      "n": 378,
+      "prior_tau": 0.0,
+      "temperature": 0.05
+    }
+  ],
+  "tune_split": "val",
+  "unified_tta_ttt_protocol": {
+    "base_stage": "fixed TimeCAP-style encoder logits and embeddings",
+    "evidence_context_stage": "post-hoc deterministic evidence-context expert is trained on train labels and mixed with base logits by validation selection before TDA/cache",
+    "incontext_split": "test",
+    "incontext_stage": "offline in-context predictions are loaded and fused on the test split only",
+    "llm_training_usage": "none",
+    "protocol_scope": "main",
+    "tda_stage": "validation/tune selects non-LLM historical cache configuration",
+    "ttt_stage": "none in this run; no gradient update is applied at test time",
+    "validation_llm_usage": "none",
+    "version": "test_time_incontext_tta_v2"
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "schema_version": "v1",
+  "dataset": "healthcare_mortality",
+  "sample_id": "22_mortality",
+  "task": "healthcare_mortality_next_week_threshold",
+  "evidence": [
+    {
+      "feature": "influenza_deaths",
+      "time_span": "t-19:t0",
+      "level": "low",
+      "trend": "stable",
+      "start": 17.0,
+      "end": 7.0,
+      "mean": 11.05,
+      "delta": -10.0,
+      "support": "neutral",
+      "strength": "low",
+      "score": 0.0381
+    },
+    {
+      "feature": "mortality_ratio",
+      "time_span": "t-19:t0",
+      "level": "mid",
+      "trend": "stable",
+      "start": 6.1146,
+      "end": 6.1893,
+      "mean": 5.7563,
+      "delta": 0.0747,
+      "support": "neutral",
+      "strength": "low",
+      "score": 0.0248
+    },
+    {
+      "feature": "pneumonia_deaths",
+      "time_span": "t-19:t0",
+      "level": "low",
+      "trend": "stable",
+      "start": 3127.0,
+      "end": 3178.0,
+      "mean": 2912.85,
+      "delta": 51.0,
+      "support": "neutral",
+      "strength": "low",
+      "score": 0.0188
+    },
+    {
+      "feature": "total_deaths",
+      "time_span": "t-19:t0",
+      "level": "low",
+      "trend": "stable",
+      "start": 51418.0,
+      "end": 51460.0,
+      "mean": 50778.4,
+      "delta": 42.0,
+      "support": "neutral",
+      "strength": "low",
+      "score": 0.0055
+    }
+  ],
+  "counter_evidence": [],
+  "uncertainty": "high"
+}

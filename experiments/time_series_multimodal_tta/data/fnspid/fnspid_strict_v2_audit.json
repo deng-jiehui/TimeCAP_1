@@ -1,0 +1,61 @@
+{
+  "anchor_mode": "price",
+  "history_days": 20,
+  "label_counts": {
+    "down": 189,
+    "stable": 78,
+    "up": 249
+  },
+  "limit_per_ticker": 60,
+  "lookback_days": 7,
+  "max_news": 5,
+  "news_count": {
+    "max": 5,
+    "mean": 4.883720930232558,
+    "min": 1
+  },
+  "news_csv": "experiments/time_series_multimodal_tta/cache/fnspid_news_filter/strict_v2_news.csv",
+  "news_cutoff": "previous_day",
+  "news_empty_text_count": 0,
+  "news_same_day_count": 0,
+  "news_text_source_counts": {
+    "title_fallback": 2520
+  },
+  "outputs": {
+    "audit": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v2_audit.json",
+    "incontext": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v2_incontext.jsonl",
+    "raw": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v2_raw.jsonl",
+    "structured": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v2_structured.jsonl"
+  },
+  "price_zip": "/disk/dengjiehui/Projects/TimeCAP/experiments/data/raw/fnspid/full_history.zip",
+  "require_news": true,
+  "rows_by_ticker": {
+    "AAPL": 60,
+    "AMZN": 36,
+    "GOOG": 60,
+    "GOOGL": 60,
+    "JPM": 60,
+    "LLY": 60,
+    "NVDA": 60,
+    "TSLA": 60,
+    "XOM": 60
+  },
+  "samples": 516,
+  "split_counts": {
+    "test": 103,
+    "train": 362,
+    "val": 51
+  },
+  "tickers": [
+    "AAPL",
+    "MSFT",
+    "NVDA",
+    "AMZN",
+    "GOOGL",
+    "GOOG",
+    "TSLA",
+    "JPM",
+    "LLY",
+    "XOM"
+  ]
+}

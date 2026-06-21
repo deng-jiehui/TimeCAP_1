@@ -1,0 +1,72 @@
+{
+  "base_url": "https://api.deepseek.com",
+  "cache_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_llm_react/fnspid_react_cleanbody_all_prevday_notools_v1/deepseek-v4-flash",
+  "counters": {
+    "source:article_body_pool": 1084,
+    "source:title_fallback": 1436
+  },
+  "dataset": "fnspid_subset",
+  "dry_run": false,
+  "failed": 460,
+  "failures": [
+    {
+      "error": "The read operation timed out",
+      "sample_id": "AAPL_2020-06-12"
+    },
+    {
+      "error": "LLM request failed: <urlopen error timed out>",
+      "sample_id": "AAPL_2020-06-15"
+    },
+    {
+      "error": "LLM request failed: <urlopen error timed out>",
+      "sample_id": "AAPL_2020-06-16"
+    },
+    {
+      "error": "LLM request failed: <urlopen error timed out>",
+      "sample_id": "AAPL_2020-06-17"
+    },
+    {
+      "error": "LLM request failed: <urlopen error timed out>",
+      "sample_id": "AMZN_2020-04-28"
+    },
+    {
+      "error": "LLM request failed: <urlopen error timed out>",
+      "sample_id": "AMZN_2020-04-29"
+    },
+    {
+      "error": "LLM request failed: <urlopen error timed out>",
+      "sample_id": "AMZN_2020-04-30"
+    },
+    {
+      "error": "LLM request failed: <urlopen error [Errno 104] Connection reset by peer>",
+      "sample_id": "AMZN_2020-05-01"
+    },
+    {
+      "error": "LLM request failed: <urlopen error [Errno 111] Connection refused>",
+      "sample_id": "AMZN_2020-05-04"
+    },
+    {
+      "error": "LLM request failed: <urlopen error [Errno 111] Connection refused>",
+      "sample_id": "AMZN_2020-05-05"
+    }
+  ],
+  "generated": {
+    "event_extraction": 54,
+    "title_selection": 516
+  },
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_raw_text_article_bodies.jsonl",
+  "mode": "online",
+  "model": "deepseek-v4-flash",
+  "news_cutoff": "previous_day",
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_react_cleanbody_all_prevday_notools.jsonl",
+  "records_seen": 516,
+  "records_written": 56,
+  "reflection_mode": "none",
+  "reused": {
+    "event_extraction": 2
+  },
+  "selection_mode": "all",
+  "tool_cache_root": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_react_tools",
+  "tool_mode": "disabled",
+  "variant": "fnspid_react_cleanbody_all_prevday_notools_v1"
+}

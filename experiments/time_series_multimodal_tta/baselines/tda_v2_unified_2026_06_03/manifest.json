@@ -1,0 +1,82 @@
+{
+  "name": "tda_v2_unified_2026_06_03",
+  "frozen_date": "2026-06-03",
+  "purpose": "Baseline snapshot before replacing or extending the TTT architecture.",
+  "protocol": {
+    "scope": "main",
+    "version": "test_time_incontext_tta_v2",
+    "stage": "evidence_context_adapter_plus_tda_cache_plus_test_time_incontext_tta",
+    "flow": [
+      "base encoder/head logits",
+      "deterministic evidence-context adapter",
+      "TDA/cache adapter",
+      "test-only in-context TTA"
+    ],
+    "incontext_split": "test",
+    "llm_training_usage": "none",
+    "validation_llm_usage": "none"
+  },
+  "artifacts": {
+    "weather_ny": "artifacts/weather_ny/offline_fixed_minority_boost_gate.json",
+    "weather_sf": "artifacts/weather_sf/offline_fixed_minority_boost_gate.json",
+    "weather_hs": "artifacts/weather_hs/offline_fixed_minority_boost_gate.json",
+    "healthcare_mortality": "artifacts/healthcare_mortality/offline_fixed_minority_boost_gate.json",
+    "healthcare_positive": "artifacts/healthcare_positive/offline_fixed_minority_boost_gate.json",
+    "finance_sp500": "artifacts/finance_sp500/summary.json",
+    "finance_nikkei": "artifacts/finance_nikkei/summary.json",
+    "evidence_context_features": "artifacts/evidence_context_features.npz",
+    "finance_controlled_event_tokens": "artifacts/finance_controlled_event_tokens.npz"
+  },
+  "code_snapshot": {
+    "feature_builder": "code_snapshot/build_timecap_evidence_context_features.py",
+    "weather_healthcare_main": "code_snapshot/ttt_structured_only.py",
+    "finance_main": "code_snapshot/train_timecap_finance_logreg.py",
+    "unified_runner": "code_snapshot/run_unified_tta_ttt.py",
+    "summary_tda_incontext": "code_snapshot/summarize_offline_tda_incontext.py",
+    "summary_gate_ablation": "code_snapshot/summarize_offline_gate_ablation.py"
+  },
+  "results": {
+    "weather_ny": {
+      "base_f1_macro": 0.6298,
+      "final_f1_macro": 0.6641,
+      "base_auroc": 0.7509,
+      "final_auroc": 0.7859
+    },
+    "weather_sf": {
+      "base_f1_macro": 0.5644,
+      "final_f1_macro": 0.6727,
+      "base_auroc": 0.6587,
+      "final_auroc": 0.7293
+    },
+    "weather_hs": {
+      "base_f1_macro": 0.6367,
+      "final_f1_macro": 0.6201,
+      "base_auroc": 0.7098,
+      "final_auroc": 0.7173
+    },
+    "healthcare_mortality": {
+      "base_f1_macro": 0.7475,
+      "final_f1_macro": 0.8419,
+      "base_auroc": 0.9738,
+      "final_auroc": 0.9938
+    },
+    "healthcare_positive": {
+      "base_f1_macro": 0.8902,
+      "final_f1_macro": 0.9485,
+      "base_auroc": 0.9915,
+      "final_auroc": 0.9927
+    },
+    "finance_sp500": {
+      "base_f1_macro": 0.4139,
+      "final_f1_macro": 0.4151,
+      "base_auroc": 0.6305,
+      "final_auroc": 0.6298
+    },
+    "finance_nikkei": {
+      "base_f1_macro": 0.5046,
+      "final_f1_macro": 0.5076,
+      "base_auroc": 0.6677,
+      "final_auroc": 0.6670
+    }
+  }
+}

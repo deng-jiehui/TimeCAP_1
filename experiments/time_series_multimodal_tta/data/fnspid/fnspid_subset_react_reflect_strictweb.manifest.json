@@ -1,0 +1,39 @@
+{
+  "base_url": "https://api.deepseek.com",
+  "cache_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_llm_react/fnspid_react_reflect_strictweb_v1/deepseek-v4-flash",
+  "counters": {
+    "source:article_url": 44,
+    "source:search_article": 25,
+    "source:unknown": 46,
+    "tool:fetch_url": 165,
+    "tool:search_web": 64,
+    "tool_ok:fetch_url": 84,
+    "tool_ok:search_web": 57
+  },
+  "dataset": "fnspid_subset",
+  "dry_run": false,
+  "failed": 1,
+  "failures": [
+    {
+      "error": "Expecting ',' delimiter: line 9 column 910 (char 1091)",
+      "sample_id": "A_2017-12-08"
+    }
+  ],
+  "generated": {
+    "event_extraction": 39,
+    "reflection": 39,
+    "title_selection": 39
+  },
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_raw.jsonl",
+  "mode": "online",
+  "model": "deepseek-v4-flash",
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_react_reflect_strictweb.jsonl",
+  "records_seen": 40,
+  "records_written": 39,
+  "reflection_mode": "online",
+  "reused": {},
+  "selection_mode": "llm",
+  "tool_cache_root": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_react_tools",
+  "tool_mode": "online",
+  "variant": "fnspid_react_reflect_strictweb_v1"
+}

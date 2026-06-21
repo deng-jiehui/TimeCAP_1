@@ -1,0 +1,17 @@
+{
+  "allowed_sources": [
+    "article"
+  ],
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_react_cleanbody_deterministic_prevday_notools_compact.jsonl",
+  "max_events_per_day": 3,
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_react_cleanbody_deterministic_prevday_notools_compact_article_events.jsonl",
+  "records_written": 516,
+  "stats": {
+    "kept_event_days": 438,
+    "original_event_days": 773,
+    "records": 516,
+    "removed_events": 785,
+    "source:article": 646,
+    "source:title": 785
+  }
+}

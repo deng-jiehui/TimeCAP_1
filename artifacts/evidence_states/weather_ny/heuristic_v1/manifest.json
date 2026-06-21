@@ -1,0 +1,9 @@
+{
+  "dataset": "weather_ny",
+  "variant": "heuristic_v1",
+  "source": "deterministic_ts_heuristic",
+  "top_k": 4,
+  "num_files": 1884,
+  "token_dir": "artifacts/evidence_tokens/weather_ny/heuristic_v1",
+  "state_dir": "artifacts/evidence_states/weather_ny/heuristic_v1"
+}

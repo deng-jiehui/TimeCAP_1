@@ -1,0 +1,39 @@
+{
+  "history_days": 20,
+  "label_counts": {
+    "down": 13,
+    "stable": 15,
+    "up": 12
+  },
+  "limit_per_ticker": 20,
+  "lookback_days": 7,
+  "max_news": 5,
+  "news_count": {
+    "max": 5,
+    "mean": 5.0,
+    "min": 5
+  },
+  "news_csv": "/disk/dengjiehui/Projects/TimeCAP/experiments/data/raw/fnspid/All_external.csv",
+  "outputs": {
+    "audit": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_audit.json",
+    "incontext": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_incontext.jsonl",
+    "raw": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_raw.jsonl",
+    "structured": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_structured.jsonl"
+  },
+  "price_zip": "/disk/dengjiehui/Projects/TimeCAP/experiments/data/raw/fnspid/full_history.zip",
+  "require_news": true,
+  "rows_by_ticker": {
+    "A": 20,
+    "AAPL": 20
+  },
+  "samples": 40,
+  "split_counts": {
+    "test": 8,
+    "train": 28,
+    "val": 4
+  },
+  "tickers": [
+    "AAPL",
+    "A"
+  ]
+}

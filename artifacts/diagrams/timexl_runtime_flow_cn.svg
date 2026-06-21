@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1420" viewBox="0 0 1680 1420">
+  <defs>
+    <style>
+      .bg { fill: #f7f8fb; }
+      .title { font: 700 34px "DejaVu Sans", "Noto Sans CJK SC", sans-serif; fill: #172033; }
+      .subtitle { font: 500 16px "DejaVu Sans", "Noto Sans CJK SC", sans-serif; fill: #44506a; }
+      .section { font: 700 20px "DejaVu Sans", "Noto Sans CJK SC", sans-serif; fill: #172033; }
+      .label { font: 600 16px "DejaVu Sans", "Noto Sans CJK SC", sans-serif; fill: #172033; }
+      .body { font: 500 14px "DejaVu Sans", "Noto Sans CJK SC", sans-serif; fill: #31405c; }
+      .small { font: 500 12px "DejaVu Sans", "Noto Sans CJK SC", sans-serif; fill: #53627f; }
+      .box-stroke { stroke: #27324a; stroke-width: 2; rx: 18; ry: 18; }
+      .data { fill: #eef2f8; }
+      .encoder { fill: #d9ecff; }
+      .agent { fill: #ffe7c7; }
+      .output { fill: #def5e8; }
+      .note { fill: #fff6d8; }
+      .legend-dot { stroke: #27324a; stroke-width: 1.5; }
+      .arrow { stroke: #2a3550; stroke-width: 3; fill: none; marker-end: url(#arrowhead); }
+      .dash { stroke-dasharray: 8 6; }
+    </style>
+    <marker id="arrowhead" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 z" fill="#2a3550"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="0" y="0" width="1680" height="1420"/>
+
+  <text class="title" x="60" y="64">TimeXL 完整运行流程图（当前 TimeCAP 配置）</text>
+  <text class="subtitle" x="60" y="96">主入口: baselines/run_timexl_full_baseline.py  |  Agent 流程: baselines/timexl_agent_pipeline.py</text>
+  <text class="subtitle" x="60" y="120">当前 .env 中的 API LLM: glm-4.5-air  |  API Endpoint: https://open.bigmodel.cn/api/paas/v4/chat/completions</text>
+
+  <text class="section" x="60" y="170">A. 输入与数据集</text>
+  <rect class="box-stroke data" x="60" y="190" width="360" height="170"/>
+  <text class="label" x="84" y="224">7 个数据集</text>
+  <text class="body" x="84" y="254">weather_hs / weather_ny / weather_sf</text>
+  <text class="body" x="84" y="280">finance_sp500 / finance_nikkei</text>
+  <text class="body" x="84" y="306">healthcare_positive / healthcare_mortality</text>
+  <text class="body" x="84" y="338">输入模态: 时间序列 + 文字摘要</text>
+
+  <rect class="box-stroke data" x="60" y="390" width="360" height="160"/>
+  <text class="label" x="84" y="424">数据切分</text>
+  <text class="body" x="84" y="454">train / val / test</text>
+  <text class="body" x="84" y="480">load_timecap_split()</text>
+  <text class="body" x="84" y="506">normalize_timeseries()</text>
+
+  <text class="section" x="500" y="170">B. Encoder 阶段</text>
+  <rect class="box-stroke encoder" x="500" y="190" width="490" height="180"/>
+  <text class="label" x="524" y="224">文本编码模型（按数据集选择）</text>
+  <text class="body" x="524" y="256">Weather / Healthcare:</text>
+  <text class="body" x="548" y="282">/disk/dengjiehui/Projects/TimeCAP/encoder/bert-base-cased</text>
+  <text class="small" x="548" y="304">对应原始模型: google-bert/bert-base-cased</text>
+  <text class="body" x="524" y="334">Finance:</text>
+  <text class="body" x="548" y="360">/disk/dengjiehui/Projects/TimeCAP/all-mpnet-base-v2</text>
+  <text class="small" x="548" y="382">对应原始模型: sentence-transformers/all-mpnet-base-v2</text>
+
+  <rect class="box-stroke encoder" x="500" y="410" width="490" height="170"/>
+  <text class="label" x="524" y="444">TimeXL 多模态原型编码器</text>
+  <text class="body" x="524" y="474">时间序列分支 + 文本分支</text>
+  <text class="body" x="524" y="500">模型实现: TimeXL/model_weather_mm.py::cnn_pro_mm</text>
+  <text class="body" x="524" y="526">训练输出: model.pt, predictions.npz, encoder/metrics.json</text>
+  <text class="body" x="524" y="552">并导出 train_expl.json / val_expl.json / test_expl.json</text>
+
+  <text class="section" x="1070" y="170">C. Agent 阶段（全部调用同一个 API LLM）</text>
+  <rect class="box-stroke note" x="1070" y="190" width="550" height="96"/>
+  <text class="label" x="1094" y="224">Agent LLM</text>
+  <text class="body" x="1094" y="252">glm-4.5-air</text>
+  <text class="body" x="1210" y="252">来源: .env 中 MODEL_ID</text>
+  <text class="body" x="1094" y="276">该模型被重复用于以下所有 Agent 子阶段</text>
+
+  <rect class="box-stroke agent" x="1070" y="320" width="550" height="110"/>
+  <text class="label" x="1094" y="354">1. Train Prototype Prediction</text>
+  <text class="body" x="1094" y="382">输入: train summary + prototype snippets</text>
+  <text class="body" x="1094" y="408">输出: train_prototype_predictions.json</text>
+
+  <rect class="box-stroke agent" x="1070" y="450" width="550" height="110"/>
+  <text class="label" x="1094" y="484">2. Reflection Generation</text>
+  <text class="body" x="1094" y="512">按真实标签 / 预测标签分组，批量生成反思</text>
+  <text class="body" x="1094" y="538">输出: reflection_groups.json</text>
+
+  <rect class="box-stroke agent" x="1070" y="580" width="550" height="96"/>
+  <text class="label" x="1094" y="614">3. Reflection Summary</text>
+  <text class="body" x="1094" y="642">把所有 reflection 汇总成一份总指导</text>
+  <text class="body" x="1094" y="666">输出: reflection_summary.txt</text>
+
+  <rect class="box-stroke agent" x="1070" y="696" width="550" height="126"/>
+  <text class="label" x="1094" y="730">4. Summary Refinement</text>
+  <text class="body" x="1094" y="758">基于 reflection_summary 重新改写 summary</text>
+  <text class="body" x="1094" y="784">分别处理 train / val / test</text>
+  <text class="body" x="1094" y="810">输出: refined_train_texts.json / refined_val_texts.json / refined_test_texts.json</text>
+
+  <rect class="box-stroke agent" x="1070" y="842" width="550" height="136"/>
+  <text class="label" x="1094" y="876">5. Final Prediction</text>
+  <text class="body" x="1094" y="904">val original prediction</text>
+  <text class="body" x="1094" y="930">val refined prediction</text>
+  <text class="body" x="1094" y="956">test refined prediction</text>
+
+  <text class="section" x="500" y="650">D. 最终输出</text>
+  <rect class="box-stroke output" x="500" y="670" width="490" height="210"/>
+  <text class="label" x="524" y="704">结果文件</text>
+  <text class="body" x="524" y="734">agent/metrics.json</text>
+  <text class="body" x="524" y="760">run_dir/summary.json</text>
+  <text class="body" x="524" y="786">prediction_payload_index.json</text>
+  <text class="body" x="524" y="812">监控时重点看:</text>
+  <text class="body" x="548" y="838">train_prototype_predictions.json</text>
+  <text class="body" x="548" y="862">reflection_groups.json / reflection_summary.txt</text>
+
+  <text class="section" x="60" y="610">E. 7 个数据集与具体模型映射</text>
+  <rect class="box-stroke note" x="60" y="630" width="360" height="360"/>
+  <text class="label" x="84" y="664">Weather</text>
+  <text class="body" x="84" y="692">weather_hs  → bert-base-cased + glm-4.5-air</text>
+  <text class="body" x="84" y="718">weather_ny  → bert-base-cased + glm-4.5-air</text>
+  <text class="body" x="84" y="744">weather_sf  → bert-base-cased + glm-4.5-air</text>
+  <text class="label" x="84" y="786">Finance</text>
+  <text class="body" x="84" y="814">finance_sp500   → all-mpnet-base-v2 + glm-4.5-air</text>
+  <text class="body" x="84" y="840">finance_nikkei  → all-mpnet-base-v2 + glm-4.5-air</text>
+  <text class="label" x="84" y="882">Healthcare</text>
+  <text class="body" x="84" y="910">healthcare_positive   → bert-base-cased + glm-4.5-air</text>
+  <text class="body" x="84" y="936">healthcare_mortality  → bert-base-cased + glm-4.5-air</text>
+  <text class="small" x="84" y="972">注: encoder 模型按数据集切换；Agent 阶段统一使用 glm-4.5-air</text>
+
+  <text class="section" x="500" y="930">F. 哪些步骤最烧 token</text>
+  <rect class="box-stroke note" x="500" y="950" width="490" height="230"/>
+  <text class="body" x="524" y="984">高消耗:</text>
+  <text class="body" x="610" y="984">train prototype prediction, refine train/val/test summaries</text>
+  <text class="body" x="524" y="1020">中消耗:</text>
+  <text class="body" x="610" y="1020">reflection generation, val/test prediction</text>
+  <text class="body" x="524" y="1056">低消耗:</text>
+  <text class="body" x="610" y="1056">encoder 训练后的整理、reflection summary、结果汇总</text>
+  <text class="body" x="524" y="1096">如果以后重启运行并启用了 token_usage.json，</text>
+  <text class="body" x="524" y="1122">监控脚本会把 tok_total / tok_stage 实时显示出来。</text>
+
+  <line class="arrow" x1="420" y1="275" x2="500" y2="275"/>
+  <line class="arrow" x1="420" y1="470" x2="500" y2="470"/>
+  <line class="arrow" x1="745" y1="580" x2="745" y2="670"/>
+  <line class="arrow" x1="990" y1="500" x2="1070" y2="500"/>
+  <line class="arrow" x1="1345" y1="286" x2="1345" y2="320"/>
+  <line class="arrow" x1="1345" y1="430" x2="1345" y2="450"/>
+  <line class="arrow" x1="1345" y1="560" x2="1345" y2="580"/>
+  <line class="arrow" x1="1345" y1="676" x2="1345" y2="696"/>
+  <line class="arrow" x1="1070" y1="910" x2="990" y2="910"/>
+  <path class="arrow dash" d="M990,910 C910,910 900,880 900,820"/>
+  <path class="arrow dash" d="M520,880 C470,880 440,850 440,810 L440,290 C440,250 465,220 500,220"/>
+
+  <rect class="box-stroke data" x="1070" y="1010" width="550" height="168"/>
+  <text class="label" x="1094" y="1044">代码里实际调用到的具体模型</text>
+  <text class="body" x="1094" y="1074">1. Weather / Healthcare text encoder:</text>
+  <text class="body" x="1120" y="1100">/disk/dengjiehui/Projects/TimeCAP/encoder/bert-base-cased</text>
+  <text class="body" x="1094" y="1128">2. Finance text encoder:</text>
+  <text class="body" x="1120" y="1154">/disk/dengjiehui/Projects/TimeCAP/all-mpnet-base-v2</text>
+  <text class="body" x="1094" y="1182">3. Agent API LLM:</text>
+  <text class="body" x="1120" y="1208">glm-4.5-air</text>
+
+  <text class="small" x="60" y="1360">依据代码: baselines/run_timexl_full_baseline.py, baselines/run_timexl_baseline.py, baselines/timexl_agent_pipeline.py, TimeXL/dataset_config.py, .env</text>
+</svg>

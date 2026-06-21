@@ -1,0 +1,18 @@
+{
+  "data_root": "/disk/dengjiehui/Projects/TimeCAP/dataset",
+  "datasets": [
+    "finance_sp500",
+    "finance_nikkei"
+  ],
+  "device": "cuda",
+  "embedding_dim": 1024,
+  "instruction": "Represent this 20-day financial market summary for next-day movement prediction.",
+  "max_text_chars": 4000,
+  "model_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/models/Qwen3-Embedding-0.6B",
+  "normalize_embeddings": true,
+  "output": "experiments/time_series_multimodal_tta/data/timecap/finance_qwen3_summary_embeddings.npz",
+  "raw_summaries": 1238,
+  "records": 2476,
+  "schema_version": "timecap_finance_qwen3_summary_embeddings_v1",
+  "summary_dir": "/disk/dengjiehui/Projects/TimeCAP/dataset/finance/gpt_summary"
+}

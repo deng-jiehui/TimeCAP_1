@@ -1,0 +1,29 @@
+{
+  "base_url": "https://api.deepseek.com",
+  "cache_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_llm_react/fnspid_react_cleanbody_all_prevday_notools_v1/deepseek-v4-flash",
+  "counters": {
+    "source:article_body_pool": 3,
+    "source:title_fallback": 7
+  },
+  "dataset": "fnspid_subset",
+  "dry_run": false,
+  "failed": 0,
+  "failures": [],
+  "generated": {
+    "event_extraction": 2,
+    "title_selection": 2
+  },
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_raw_text_article_bodies.jsonl",
+  "mode": "online",
+  "model": "deepseek-v4-flash",
+  "news_cutoff": "previous_day",
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_strict_v3_react_cleanbody_all_prevday_notools_smoke2.jsonl",
+  "records_seen": 2,
+  "records_written": 2,
+  "reflection_mode": "none",
+  "reused": {},
+  "selection_mode": "all",
+  "tool_cache_root": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_react_tools",
+  "tool_mode": "disabled",
+  "variant": "fnspid_react_cleanbody_all_prevday_notools_v1"
+}

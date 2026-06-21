@@ -1,0 +1,7 @@
+<TASK weather_sf_rain_next_24h>
+<ID sf_19704>
+<E feature=wind_speed span=t-23:t0 level=mid trend=falling delta=-3.0 support=neutral strength=high>
+<E feature=wind_direction span=t-23:t0 level=low trend=falling delta=-118.0 support=neutral strength=medium>
+<E feature=humidity span=t-23:t0 level=high trend=rising delta=10.0 support=rain strength=low>
+<E feature=temperature span=t-23:t0 level=low trend=stable delta=-0.8263 support=neutral strength=low>
+<U low>

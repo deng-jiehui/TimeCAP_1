@@ -1,0 +1,7 @@
+<TASK healthcare_positive_next_week_threshold>
+<ID 139_positive>
+<E feature=specimens_tested span=t-19:t0 level=mid trend=rising delta=10518.0 support=neutral strength=low>
+<E feature=positive_b_ratio span=t-19:t0 level=mid trend=stable delta=-0.3745 support=neutral strength=low>
+<E feature=positive_a_ratio span=t-19:t0 level=mid trend=stable delta=0.7906 support=neutral strength=low>
+<E feature=positive_ratio span=t-19:t0 level=mid trend=stable delta=0.4162 support=neutral strength=low>
+<U high>

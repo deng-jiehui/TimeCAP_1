@@ -1,0 +1,7 @@
+<TASK weather_ny_rain_next_24h>
+<ID ny_27456>
+<E feature=humidity span=t-23:t0 level=low trend=falling delta=-39.0 support=not_rain strength=high>
+<E feature=wind_direction span=t-23:t0 level=high trend=rising delta=156.0 support=neutral strength=high>
+<E feature=wind_speed span=t-23:t0 level=high trend=falling delta=-3.0 support=rain strength=high>
+<E feature=pressure span=t-23:t0 level=high trend=rising delta=10.0 support=not_rain strength=medium>
+<U medium>

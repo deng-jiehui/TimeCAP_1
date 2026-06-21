@@ -1,0 +1,22 @@
+{
+  "data_root": "/disk/dengjiehui/Projects/TimeCAP/dataset",
+  "datasets": [
+    "finance_sp500",
+    "finance_nikkei",
+    "weather_ny",
+    "weather_sf",
+    "weather_hs",
+    "healthcare_mortality",
+    "healthcare_positive"
+  ],
+  "device": "cuda",
+  "embedding_dim": 1024,
+  "instruction": "Represent this time-series summary for downstream classification.",
+  "max_text_chars": 4000,
+  "model_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/models/Qwen3-Embedding-0.6B",
+  "normalize_embeddings": true,
+  "output": "experiments/time_series_multimodal_tta/data/timecap/qwen3_summary_embeddings_all.npz",
+  "raw_summaries": 8930,
+  "records": 8930,
+  "schema_version": "timecap_qwen3_summary_embeddings_v2"
+}

@@ -1,0 +1,35 @@
+{
+  "base_url": "https://api.deepseek.com",
+  "cache_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_llm_react/fnspid_react_reflect_prevday_strictweb_v1/deepseek-v4-flash",
+  "counters": {
+    "source:article_url": 24,
+    "source:search_article": 8,
+    "source:unknown": 20,
+    "tool:fetch_url": 72,
+    "tool:search_web": 28,
+    "tool_ok:fetch_url": 36,
+    "tool_ok:search_web": 20
+  },
+  "dataset": "fnspid_subset",
+  "dry_run": false,
+  "failed": 0,
+  "failures": [],
+  "generated": {
+    "event_extraction": 40,
+    "reflection": 40,
+    "title_selection": 40
+  },
+  "input": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_raw.jsonl",
+  "mode": "online",
+  "model": "deepseek-v4-flash",
+  "news_cutoff": "previous_day",
+  "output": "experiments/time_series_multimodal_tta/data/fnspid/fnspid_subset_react_reflect_prevday_strictweb.jsonl",
+  "records_seen": 40,
+  "records_written": 40,
+  "reflection_mode": "online",
+  "reused": {},
+  "selection_mode": "llm",
+  "tool_cache_root": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/cache/fnspid_react_tools",
+  "tool_mode": "online",
+  "variant": "fnspid_react_reflect_prevday_strictweb_v1"
+}

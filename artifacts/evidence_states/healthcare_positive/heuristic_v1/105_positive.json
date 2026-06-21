@@ -1,0 +1,62 @@
+{
+  "schema_version": "v1",
+  "dataset": "healthcare_positive",
+  "sample_id": "105_positive",
+  "task": "healthcare_positive_next_week_threshold",
+  "evidence": [
+    {
+      "feature": "positive_b_ratio",
+      "time_span": "t-19:t0",
+      "level": "high",
+      "trend": "rising",
+      "start": 0.5919,
+      "end": 10.6606,
+      "mean": 4.0946,
+      "delta": 10.0687,
+      "support": "exceed",
+      "strength": "high",
+      "score": 3.417
+    },
+    {
+      "feature": "positive_b",
+      "time_span": "t-19:t0",
+      "level": "high",
+      "trend": "rising",
+      "start": 98.0,
+      "end": 6400.0,
+      "mean": 2589.65,
+      "delta": 6302.0,
+      "support": "exceed",
+      "strength": "high",
+      "score": 3.3799
+    },
+    {
+      "feature": "positive_ratio",
+      "time_span": "t-19:t0",
+      "level": "high",
+      "trend": "rising",
+      "start": 2.0897,
+      "end": 22.6155,
+      "mean": 15.9082,
+      "delta": 20.5258,
+      "support": "exceed",
+      "strength": "high",
+      "score": 2.5951
+    },
+    {
+      "feature": "positive_a_ratio",
+      "time_span": "t-19:t0",
+      "level": "high",
+      "trend": "rising",
+      "start": 1.4979,
+      "end": 11.9549,
+      "mean": 11.8136,
+      "delta": 10.457,
+      "support": "exceed",
+      "strength": "high",
+      "score": 1.6721
+    }
+  ],
+  "counter_evidence": [],
+  "uncertainty": "low"
+}

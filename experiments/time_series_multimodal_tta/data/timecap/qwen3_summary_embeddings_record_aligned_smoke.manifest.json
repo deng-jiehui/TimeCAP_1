@@ -1,0 +1,36 @@
+{
+  "alignment": {
+    "healthcare_positive": {
+      "extra_summary_file_ids_preview": [],
+      "extra_summary_files": 0,
+      "matched": 427,
+      "missing": 0,
+      "records": 427
+    },
+    "weather_ny": {
+      "extra_summary_file_ids_preview": [
+        "45192"
+      ],
+      "extra_summary_files": 1,
+      "matched": 1883,
+      "missing": 0,
+      "records": 1883
+    }
+  },
+  "data_root": "/disk/dengjiehui/Projects/TimeCAP/dataset",
+  "datasets": [
+    "weather_ny",
+    "healthcare_positive"
+  ],
+  "device": "cuda",
+  "embedding_dim": 1024,
+  "instruction": "Represent this time-series summary for downstream classification.",
+  "max_text_chars": 4000,
+  "model_dir": "/disk/dengjiehui/Projects/TimeCAP/experiments/time_series_multimodal_tta/models/Qwen3-Embedding-0.6B",
+  "normalize_embeddings": true,
+  "output": "experiments/time_series_multimodal_tta/data/timecap/qwen3_summary_embeddings_record_aligned_smoke.npz",
+  "raw_summaries": 4,
+  "records": 4,
+  "schema_version": "timecap_qwen3_summary_embeddings_v2",
+  "source": "records"
+}

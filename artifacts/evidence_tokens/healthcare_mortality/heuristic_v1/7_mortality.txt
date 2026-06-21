@@ -1,0 +1,7 @@
+<TASK healthcare_mortality_next_week_threshold>
+<ID 7_mortality>
+<E feature=influenza_deaths span=t-19:t0 level=low trend=falling delta=-587.0 support=neutral strength=high>
+<E feature=mortality_ratio span=t-19:t0 level=low trend=falling delta=-2.9565 support=not_exceed strength=medium>
+<E feature=total_deaths span=t-19:t0 level=low trend=falling delta=-7329.0 support=neutral strength=medium>
+<E feature=pneumonia_deaths span=t-19:t0 level=low trend=falling delta=-1545.0 support=neutral strength=medium>
+<U low>
