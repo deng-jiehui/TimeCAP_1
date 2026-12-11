@@ -28,11 +28,7 @@ purge gap 取 0、window_size/2、window_size-1、业务 horizon；按时间块 
 ## 下一步
 提交审计 JSON/CSV 到 artifacts，不提交原始数据；在 README 记录最终 split 口径和 hash。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
