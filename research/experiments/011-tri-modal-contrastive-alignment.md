@@ -28,11 +28,7 @@
 ## 下一步
 先对 Weather 或 Finance 单域小规模试验，再扩展七数据集。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
