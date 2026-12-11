@@ -28,11 +28,7 @@ encoder/model.py 默认 patch_len=16、stride=8；Weather 小时级、Finance �
 ## 下一步
 仅在多尺度证据稳定后再与 008 做交互实验。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
