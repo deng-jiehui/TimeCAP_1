@@ -28,11 +28,7 @@ TimeCAP 每个样本既有原始时间序列，也有 GPT summary；只用单一
 ## 下一步
 可将检索结果用于 014 级联或作为 011 对比学习正样本，但需独立验证。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
