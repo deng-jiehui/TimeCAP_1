@@ -28,11 +28,7 @@ released predictions 主要为离散标签，baseline 置信度格式不统一�
 ## 下一步
 把概率输出协议扩展到支持 confidence 的 baseline；hard-label 模型单独列组，避免不公平比较。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
