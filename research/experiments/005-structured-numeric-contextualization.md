@@ -28,11 +28,7 @@ LLM 文字摘要 + 确定性数值卡片比纯自然语言摘要更完整。将�
 ## 下一步
 将高质量结构化摘要作为 006 蒸馏目标，并用于 011 对齐。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
