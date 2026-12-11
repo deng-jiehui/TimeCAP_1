@@ -29,6 +29,16 @@ STRICT_ENCODER_RUN_DIRS = {
     "healthcare_positive": "strict_v1_healthcare_positive_phase_summary_tokenxf_e30_seed2026",
 }
 
+STRICT_DAILY_ENCODER_RUN_DIRS = {
+    "finance_nikkei": "strict_daily_freq_sigmoid_summary_encoder_rerun_v1_finance_nikkei_seed2026",
+    "finance_sp500": "strict_daily_freq_sigmoid_summary_encoder_rerun_v1_finance_sp500_seed2026",
+    "weather_sf": "strict_daily_freq_sigmoid_summary_encoder_rerun_v1_weather_sf_seed2026",
+    "weather_ny": "strict_daily_freq_sigmoid_summary_encoder_rerun_v1_weather_ny_seed2026",
+    "weather_hs": "strict_daily_freq_sigmoid_summary_encoder_rerun_v1_weather_hs_seed2026",
+    "healthcare_mortality": "strict_daily_freq_sigmoid_summary_encoder_rerun_v1_healthcare_mortality_seed2026",
+    "healthcare_positive": "strict_daily_freq_sigmoid_summary_encoder_rerun_v1_healthcare_positive_seed2026",
+}
+
 STRICT_CALL_GATE_MODE = "source_threshold"
 STRICT_CALL_SCORERS = ("uncertainty",)
 STRICT_CALL_BUDGETS = (0.30, 0.50, 1.00)
@@ -225,6 +235,22 @@ def candidate_space() -> dict[str, Any]:
         "smoothing": STRICT_SMOOTHING,
         "disallowed": list(DISALLOWED_MAIN_PROTOCOL_TERMS),
     }
+
+
+def summary_embedding_path_from_run(
+    summary: dict[str, Any],
+    fallback: str | None,
+    repo_root: Path | None = None,
+) -> str | None:
+    if summary.get("summary_text_mode", "none") == "none":
+        return None
+    info = summary.get("summary_text_embeddings")
+    if isinstance(info, dict) and info.get("path"):
+        path = Path(str(info["path"]))
+        if not path.is_absolute() and repo_root is not None:
+            path = repo_root / path
+        return str(path)
+    return fallback
 
 
 def load_manifest(path: Path) -> dict[str, Any]:

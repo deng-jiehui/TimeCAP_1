@@ -1428,6 +1428,10 @@ def model_args_from_summary(summary: dict) -> SimpleNamespace:
     return SimpleNamespace(
         evidence_mode=summary.get("evidence_mode", "none"),
         timeseries_tokenizer=timeseries_tokenizer,
+        multi_timeseries_tokenizers=model_cfg.get(
+            "multi_timeseries_tokenizers",
+            summary.get("multi_timeseries_tokenizers", ""),
+        ),
         patch_encoder=timeseries_tokenizer,
         patch_len=int(model_cfg.get("patch_len", 16)),
         patch_stride=int(model_cfg.get("patch_stride", 8)),

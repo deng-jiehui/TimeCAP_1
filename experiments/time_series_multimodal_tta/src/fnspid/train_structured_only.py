@@ -6,6 +6,7 @@ import json
 import math
 import pickle as pkl
 import random
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -13,7 +14,13 @@ import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from sklearn.metrics import accuracy_score, f1_score, roc_auc_score
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    cohen_kappa_score,
+    f1_score,
+    roc_auc_score,
+)
 from torch.utils.data import DataLoader, Dataset
 
 try:
@@ -101,7 +108,14 @@ UNCERTAINTIES = ("low", "medium", "high")
 def parse_args():
     parser = argparse.ArgumentParser(description="Train a structured-only TimeCAP multimodal model.")
     parser.add_argument("--input", default=str(SE_JSONL))
-    parser.add_argument("--output_root", default=str(REPO_ROOT / "experiments" / "time_series_multimodal_tta" / "runs_fnspid_structured"))
+    parser.add_argument(
+        "--output_root",
+        default=None,
+        help=(
+            "Output root. Defaults to runs_timecap_ttca for original TimeCAP datasets and "
+            "runs_fnspid_structured for FNSPID inputs."
+        ),
+    )
     parser.add_argument("--run_name", default=None)
     parser.add_argument(
         "--timecap_dataset",
@@ -115,8 +129,22 @@ def parse_args():
         default=None,
         help=(
             "Optional strict TTCA manifest. When set for a TimeCAP dataset, only "
-            "protocol train/calib/dev rows are loaded, mapped to train/val/test; "
-            "protocol final_test is excluded from encoder training and checkpoint selection."
+            "protocol train/val/final_test or train/calib/dev rows are loaded with "
+            "final_test excluded from encoder training and checkpoint selection."
+        ),
+    )
+    parser.add_argument(
+        "--strict_bank_root",
+        default=None,
+        help="Optional root where strict val/final_test encoder predictions are exported.",
+    )
+    parser.add_argument(
+        "--development_only",
+        action="store_true",
+        default=False,
+        help=(
+            "Strict train/validation development mode. Requires --strict_manifest, removes all mapped test "
+            "records before dataset construction, and forbids --strict_bank_root."
         ),
     )
     parser.add_argument("--evidence_mode", choices=["structured", "none"], default="structured")
@@ -144,6 +172,14 @@ def parse_args():
         ),
     )
     parser.add_argument(
+        "--multi_timeseries_tokenizers",
+        default="",
+        help=(
+            "Comma-separated time-series branches for token_transformer fusion, e.g. patch,daily. "
+            "Empty keeps the single --timeseries_tokenizer path."
+        ),
+    )
+    parser.add_argument(
         "--patch_encoder",
         choices=["daily", "patch", "phase"],
         default=None,
@@ -160,14 +196,42 @@ def parse_args():
     )
     parser.add_argument(
         "--fusion_mode",
-        choices=["append", "gated_append", "sigmoid_gated_append", "token_transformer"],
+        choices=["append", "gated_append", "sigmoid_gated_append", "token_transformer", "branch_average", "branch_residual"],
         default="append",
         help=(
             "append: raw concatenation; gated_append: softmax modality competition; "
             "sigmoid_gated_append: Gated-Attention-inspired independent sigmoid gates; "
-            "token_transformer: convert each branch embedding into a modality token and fuse with a small Transformer."
+            "token_transformer: convert each branch embedding into a modality token and fuse with a small Transformer; "
+            "branch_average: independently supervise branches and average their logits; "
+            "branch_residual: supervise each branch and add task-level residual logits to a patch anchor."
         ),
     )
+    parser.add_argument(
+        "--branch_aux_lambda",
+        type=float,
+        default=0.0,
+        help="Auxiliary classification loss for active branch heads in branch_residual mode.",
+    )
+    parser.add_argument(
+        "--branch_diversity_lambda",
+        type=float,
+        default=0.0,
+        help="Residual cosine-correlation penalty in branch_residual mode.",
+    )
+    parser.add_argument(
+        "--branch_alpha_mode",
+        choices=["fixed", "learned"],
+        default="learned",
+        help="Use unit residual coefficients or learn non-negative task-level class coefficients.",
+    )
+    parser.add_argument(
+        "--branch_residual_scale",
+        type=float,
+        default=1.0,
+        help="Fixed global scale applied to auxiliary branch residual logits.",
+    )
+    parser.add_argument("--branch_null_reference", action="store_true",
+                        help="Subtract the residual head response to a zero auxiliary embedding.")
     parser.add_argument(
         "--gate_sparsity_lambda",
         type=float,
@@ -266,6 +330,16 @@ def parse_args():
         args.timeseries_tokenizer = args.patch_encoder or "daily"
     elif args.patch_encoder is not None and args.patch_encoder != args.timeseries_tokenizer:
         raise ValueError("--timeseries_tokenizer and deprecated --patch_encoder disagree.")
+    multi_tokenizers = [part.strip() for part in str(args.multi_timeseries_tokenizers).split(",") if part.strip()]
+    invalid_multi_tokenizers = [name for name in multi_tokenizers if name not in {"daily", "patch"}]
+    if invalid_multi_tokenizers:
+        raise ValueError(
+            "--multi_timeseries_tokenizers currently supports only daily,patch branches; "
+            f"got {invalid_multi_tokenizers}."
+        )
+    if len(set(multi_tokenizers)) != len(multi_tokenizers):
+        raise ValueError(f"Duplicate tokenizer in --multi_timeseries_tokenizers={args.multi_timeseries_tokenizers!r}")
+    args.multi_timeseries_tokenizers = ",".join(multi_tokenizers)
     # Deprecated compatibility alias for older scripts/checkpoints. New code and
     # summaries should use timeseries_tokenizer.
     args.patch_encoder = args.timeseries_tokenizer
@@ -545,6 +619,14 @@ def file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def manifest_order_key(row: dict) -> tuple[float, str]:
+    try:
+        order_value = float(row.get("order_value", 0.0))
+    except (TypeError, ValueError):
+        order_value = 0.0
+    return order_value, str(row.get("sample_id", ""))
+
+
 def apply_strict_manifest_splits(
     records: list[dict],
     dataset: str,
@@ -576,19 +658,34 @@ def apply_strict_manifest_splits(
     if duplicate_ids:
         raise RuntimeError(f"Duplicate sample_id values in {dataset}: {duplicate_ids[:5]}")
 
-    split_map = {"train": "train", "calib": "val", "dev": "test"}
+    protocol = str(manifest.get("protocol", ""))
+    if protocol == "ttca_original_split_single_val_v1":
+        split_map = {"train": "train", "val": "val", "final_test": "test"}
+        required_splits = ("train", "val", "final_test")
+        skipped_splits: set[str] = set()
+        split_mapping = {"train": "train", "val": "val", "final_test": "test"}
+        strict_scope = "original_single_val_final_test_bank"
+    else:
+        split_map = {"train": "train", "calib": "val", "dev": "test"}
+        required_splits = ("train", "calib", "dev", "final_test")
+        skipped_splits = {"final_test"}
+        split_mapping = {"train": "train", "calib": "val", "dev": "test", "final_test": "excluded"}
+        strict_scope = "dev_encoder"
     out: list[dict] = []
     missing: list[str] = []
-    split_counts = {key: 0 for key in ("train", "calib", "dev", "final_test")}
+    split_counts = {key: 0 for key in required_splits}
     original_split_counts: Counter[str] = Counter()
     seen_ids: set[str] = set()
-    manifest_rows = [row for row in manifest.get("samples", []) if row.get("dataset") == dataset]
+    manifest_rows = sorted(
+        (row for row in manifest.get("samples", []) if row.get("dataset") == dataset),
+        key=manifest_order_key,
+    )
     for row in manifest_rows:
         protocol_split = str(row.get("protocol_split", ""))
         sample_id = str(row.get("sample_id", ""))
         if protocol_split in split_counts:
             split_counts[protocol_split] += 1
-        if protocol_split == "final_test":
+        if protocol_split in skipped_splits:
             continue
         if protocol_split not in split_map:
             raise ValueError(f"Unsupported protocol split {protocol_split!r} for sample_id={sample_id!r}")
@@ -608,8 +705,8 @@ def apply_strict_manifest_splits(
     if missing:
         raise RuntimeError(f"Strict manifest rows missing from {dataset} local records: {missing[:10]}")
     if not out:
-        raise RuntimeError(f"Strict manifest produced no train/calib/dev rows for {dataset}.")
-    if any(split_counts[key] <= 0 for key in ("train", "calib", "dev", "final_test")):
+        raise RuntimeError(f"Strict manifest produced no usable rows for {dataset}.")
+    if any(split_counts[key] <= 0 for key in required_splits):
         raise RuntimeError(f"Strict manifest has empty required split for {dataset}: {split_counts}")
 
     return out, {
@@ -619,12 +716,16 @@ def apply_strict_manifest_splits(
         "strict_manifest_sha256": file_sha256(path),
         "dataset": dataset,
         "source_manifest_status": manifest.get("status"),
-        "split_mapping": {"train": "train", "calib": "val", "dev": "test", "final_test": "excluded"},
+        "split_mapping": split_mapping,
         "protocol_split_counts": split_counts,
-        "training_record_count": len(out),
+        "loaded_record_count": len(out),
+        "training_record_count": sum(1 for row in out if row["split"] == "train"),
+        "checkpoint_selection_record_count": sum(1 for row in out if row["split"] == "val"),
+        "heldout_record_count": sum(1 for row in out if row["split"] == "test"),
+        "strict_scope": strict_scope,
         "final_test_excluded_from_encoder_training": True,
         "final_test_excluded_from_checkpoint_selection": True,
-        "original_split_counts_in_train_calib_dev": dict(original_split_counts),
+        "original_split_counts_in_loaded_rows": dict(original_split_counts),
         "no_peeking_flags": {
             "uses_original_test_for_training": False,
             "uses_original_test_for_checkpoint_selection": False,
@@ -922,9 +1023,19 @@ class MyStructuredModel(nn.Module):
         self.frequency_mode = args.frequency_mode if args.frequency_mode == "append" else "none"
         self.fusion_mode = (
             args.fusion_mode
-            if args.fusion_mode in {"gated_append", "sigmoid_gated_append", "token_transformer"}
+            if args.fusion_mode in {"gated_append", "sigmoid_gated_append", "token_transformer", "branch_average", "branch_residual"}
             else "append"
         )
+        self.multi_timeseries_tokenizers = tuple(
+            part.strip()
+            for part in str(getattr(args, "multi_timeseries_tokenizers", "") or "").split(",")
+            if part.strip()
+        )
+        invalid_multi_tokenizers = [name for name in self.multi_timeseries_tokenizers if name not in {"daily", "patch"}]
+        if invalid_multi_tokenizers:
+            raise ValueError(f"Unsupported multi time-series tokenizer(s): {invalid_multi_tokenizers}")
+        if self.multi_timeseries_tokenizers and self.fusion_mode not in {"token_transformer", "branch_average", "branch_residual"}:
+            raise ValueError("--multi_timeseries_tokenizers requires token_transformer, branch_average, or branch_residual fusion.")
         self.gate_context = args.gate_context if self.fusion_mode in {"gated_append", "sigmoid_gated_append"} else "self"
         self.gate_floor = max(0.0, min(0.95, float(getattr(args, "gate_floor", 0.0) or 0.0)))
         self.event_mode = args.event_mode if args.event_mode == "timeline" else "none"
@@ -1020,6 +1131,8 @@ class MyStructuredModel(nn.Module):
         self.modality_token_labels = (
             "cls",
             "time_series",
+            "time_series_daily",
+            "time_series_patch",
             "evidence",
             "time_series_evidence",
             "frequency",
@@ -1059,6 +1172,42 @@ class MyStructuredModel(nn.Module):
                 nn.Linear(gate_hidden, 1),
             )
             nn.init.constant_(self.modality_gate[-1].bias, float(getattr(args, "gate_init_bias", 0.0) or 0.0))
+        self.branch_aux_lambda = max(0.0, float(getattr(args, "branch_aux_lambda", 0.0) or 0.0))
+        self.branch_diversity_lambda = max(0.0, float(getattr(args, "branch_diversity_lambda", 0.0) or 0.0))
+        self.branch_alpha_mode = getattr(args, "branch_alpha_mode", "learned")
+        self.branch_residual_scale = max(0.0, float(getattr(args, "branch_residual_scale", 1.0) or 0.0))
+        self.branch_null_reference = getattr(args, "branch_null_reference", False)
+        self.branch_anchor_label = "time_series_patch"
+        self.branch_labels = tuple(label for label in self.modality_token_labels if label != "cls")
+        self.branch_heads = None
+        self.branch_residual_heads = None
+        self.branch_alpha = None
+        if self.fusion_mode in {"branch_average", "branch_residual"}:
+            self.branch_heads = nn.ModuleDict(
+                {label: nn.Linear(args.d_model, self.num_classes) for label in self.branch_labels}
+            )
+        if self.fusion_mode == "branch_residual":
+            self.branch_residual_heads = nn.ModuleDict(
+                {
+                    label: nn.Sequential(
+                        nn.LayerNorm(args.d_model * 3),
+                        nn.Linear(args.d_model * 3, args.d_model),
+                        nn.GELU(),
+                        nn.Dropout(args.dropout),
+                        nn.Linear(args.d_model, self.num_classes),
+                    )
+                    for label in self.branch_labels
+                    if label != self.branch_anchor_label
+                }
+            )
+            alpha_shape = (len(self.branch_labels), self.num_classes)
+            if args.branch_alpha_mode == "learned":
+                initial_alpha = 1.0
+                inverse_softplus = math.log(math.expm1(initial_alpha))
+                self.branch_alpha = nn.Parameter(torch.full(alpha_shape, inverse_softplus))
+            else:
+                del self.branch_alpha
+                self.register_buffer("branch_alpha", torch.ones(alpha_shape))
         self.event_day_embedding = nn.Embedding(self.seq_len, args.d_model)
         self.event_norm = nn.LayerNorm(args.d_model)
         evidence_layer = nn.TransformerEncoderLayer(
@@ -1088,7 +1237,7 @@ class MyStructuredModel(nn.Module):
             fused_dim += args.d_model
         if self.fusion_mode == "token_transformer":
             fused_dim = args.d_model
-        self.head = nn.Sequential(
+        self.head = None if self.fusion_mode in {"branch_average", "branch_residual"} else nn.Sequential(
             nn.LayerNorm(fused_dim),
             nn.Linear(fused_dim, args.d_model),
             nn.GELU(),
@@ -1178,9 +1327,10 @@ class MyStructuredModel(nn.Module):
         gated = stacked * weights.unsqueeze(-1)
         return list(gated.unbind(dim=1)), {"labels": labels, "weights": weights}
 
-    def price_token_targets(self, x_price: torch.Tensor) -> torch.Tensor:
+    def price_token_targets(self, x_price: torch.Tensor, tokenizer: str | None = None) -> torch.Tensor:
+        tokenizer = tokenizer or self.timeseries_tokenizer
         bsz, seq_len, _ = x_price.shape
-        if self.timeseries_tokenizer == "patch":
+        if tokenizer == "patch":
             x_input = x_price.float().permute(0, 2, 1)
             x_input = F.pad(x_input, (0, self.patch_stride), mode="replicate")
             patches = x_input.unfold(dimension=-1, size=self.patch_len, step=self.patch_stride)
@@ -1189,7 +1339,7 @@ class MyStructuredModel(nn.Module):
                 patches.shape[2],
                 self.patch_len * self.num_price_features,
             )
-        if self.timeseries_tokenizer == "phase":
+        if tokenizer == "phase":
             pad = self.phase_padded_len - seq_len
             if pad > 0:
                 x_input = F.pad(x_price, (0, 0, 0, pad))
@@ -1200,11 +1350,12 @@ class MyStructuredModel(nn.Module):
             ).reshape(bsz, self.phase_period, self.phase_cycles * self.num_price_features)
         return x_price
 
-    def price_token_embeddings(self, x_price: torch.Tensor) -> torch.Tensor:
-        targets = self.price_token_targets(x_price)
-        if self.timeseries_tokenizer == "patch":
+    def price_token_embeddings(self, x_price: torch.Tensor, tokenizer: str | None = None) -> torch.Tensor:
+        tokenizer = tokenizer or self.timeseries_tokenizer
+        targets = self.price_token_targets(x_price, tokenizer=tokenizer)
+        if tokenizer == "patch":
             return self.patch_projection(targets) + self.position[:, : targets.shape[1], :]
-        if self.timeseries_tokenizer == "phase":
+        if tokenizer == "phase":
             phase_ids = torch.arange(self.phase_period, device=x_price.device)
             return self.phase_projection(targets) + self.phase_embedding(phase_ids).unsqueeze(0)
         return self.price_projection(targets) + self.position[:, : targets.shape[1], :]
@@ -1214,8 +1365,10 @@ class MyStructuredModel(nn.Module):
         x_price: torch.Tensor,
         price_mask: torch.Tensor | None = None,
         return_tokens: bool = False,
+        tokenizer: str | None = None,
     ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
-        x = self.price_token_embeddings(x_price)
+        tokenizer = tokenizer or self.timeseries_tokenizer
+        x = self.price_token_embeddings(x_price, tokenizer=tokenizer)
         if price_mask is not None:
             price_mask = price_mask.to(device=x.device, dtype=torch.bool)
             if price_mask.shape != x.shape[:2]:
@@ -1224,7 +1377,7 @@ class MyStructuredModel(nn.Module):
         price_token_count = x.shape[1]
         encoded = self.price_encoder(x)
         price_tokens = encoded[:, :price_token_count, :]
-        if self.timeseries_tokenizer in {"patch", "phase"}:
+        if tokenizer in {"patch", "phase"}:
             price = encoded.mean(dim=1)
         else:
             price = encoded[:, -1, :]
@@ -1278,16 +1431,29 @@ class MyStructuredModel(nn.Module):
         events: dict[str, torch.Tensor] | None = None,
         price_mask: torch.Tensor | None = None,
     ) -> list[tuple[str, torch.Tensor]]:
-        price = self.encode_price(x_price, price_mask=price_mask)
+        if self.multi_timeseries_tokenizers:
+            price_parts = []
+            for tokenizer in self.multi_timeseries_tokenizers:
+                branch_mask = price_mask if tokenizer == self.timeseries_tokenizer else None
+                price_parts.append(
+                    (
+                        f"time_series_{tokenizer}",
+                        self.encode_price(x_price, price_mask=branch_mask, tokenizer=tokenizer),
+                    )
+                )
+            price = torch.stack([tensor for _, tensor in price_parts], dim=1).mean(dim=1)
+        else:
+            price = self.encode_price(x_price, price_mask=price_mask)
+            price_parts = [("time_series", price)]
         frequency_vec = self.encode_frequency(x_price)
         evidence_vec = None
         if self.evidence_mode != "none":
             evidence_vec = self.encode_evidence(evidence)
         event_vec, _event_mask = self.encode_event_branch(events)
         if self.evidence_mode == "none":
-            parts = [("time_series", price)]
+            parts = list(price_parts)
         else:
-            parts = [("time_series", price), ("evidence", evidence_vec), ("time_series_evidence", price * evidence_vec)]
+            parts = [*price_parts, ("evidence", evidence_vec), ("time_series_evidence", price * evidence_vec)]
         if frequency_vec is not None:
             parts.append(("frequency", frequency_vec))
         if event_vec is not None:
@@ -1327,6 +1493,56 @@ class MyStructuredModel(nn.Module):
         encoded = self.modality_token_encoder(torch.cat([cls, tokens], dim=1))
         pooled = self.modality_token_norm(encoded[:, 0, :])
         return pooled, {"labels": labels, "weights": None, "token_count": int(stacked.shape[1])}
+
+    def apply_branch_residual_fusion(
+        self,
+        parts: list[tuple[str, torch.Tensor]],
+    ) -> tuple[torch.Tensor, dict[str, object]]:
+        if self.branch_heads is None or self.branch_residual_heads is None or self.branch_alpha is None:
+            raise RuntimeError("branch_residual fusion is not enabled for this model.")
+        part_map = dict(parts)
+        anchor = part_map.get(self.branch_anchor_label)
+        if anchor is None:
+            raise ValueError(
+                f"branch_residual fusion requires {self.branch_anchor_label!r}; active labels are {list(part_map)}"
+            )
+        branch_logits = {label: self.branch_heads[label](value) for label, value in parts}
+        final_logits = branch_logits[self.branch_anchor_label]
+        residuals = {}
+        alpha = self.branch_alpha if self.branch_alpha_mode == "fixed" else F.softplus(self.branch_alpha)
+        alpha_by_label = {label: alpha[index] for index, label in enumerate(self.branch_labels)}
+        for label, value in parts:
+            if label == self.branch_anchor_label:
+                continue
+            interaction = torch.cat([anchor, value, anchor * value], dim=-1)
+            head = self.branch_residual_heads[label]
+            if self.branch_null_reference:
+                zeros = torch.zeros_like(value)
+                reference = torch.cat([anchor, zeros, zeros], dim=-1)
+                norm, projection, activation, dropout, output = head
+                hidden = activation(projection(norm(interaction))) - activation(projection(norm(reference)))
+                residual = F.linear(dropout(hidden), output.weight)
+            else:
+                residual = head(interaction)
+            final_logits = final_logits + self.branch_residual_scale * alpha_by_label[label].unsqueeze(0) * residual
+            residuals[label] = residual
+        return final_logits, {
+            "labels": [label for label, _ in parts],
+            "branch_logits": branch_logits,
+            "residuals": residuals,
+            "alpha": alpha_by_label,
+            "residual_scale": self.branch_residual_scale,
+        }
+
+    def apply_branch_average_fusion(
+        self,
+        parts: list[tuple[str, torch.Tensor]],
+    ) -> tuple[torch.Tensor, dict[str, object]]:
+        if self.branch_heads is None:
+            raise RuntimeError("branch_average fusion is not enabled for this model.")
+        branch_logits = {label: self.branch_heads[label](value) for label, value in parts}
+        logits = torch.stack(list(branch_logits.values()), dim=1).mean(dim=1)
+        return logits, {"labels": [label for label, _ in parts], "branch_logits": branch_logits}
 
     def encode_sample(
         self,
@@ -1369,6 +1585,8 @@ class MyStructuredModel(nn.Module):
 
     def classify_embedding(self, emb: torch.Tensor, use_retrieval: bool = True) -> torch.Tensor:
         del use_retrieval  # Kept for callers that still pass the legacy argument.
+        if self.head is None:
+            raise RuntimeError(f"{self.fusion_mode} fusion returns logits directly and has no embedding head.")
         return self.head(emb)
 
     def forward(
@@ -1381,7 +1599,17 @@ class MyStructuredModel(nn.Module):
         price_mask: torch.Tensor | None = None,
         use_retrieval: bool = True,
         return_gate_weights: bool = False,
+        return_branch_info: bool = False,
     ):
+        if self.fusion_mode in {"branch_average", "branch_residual"}:
+            parts = self.encode_modality_parts(x_price, evidence, events=events, price_mask=price_mask)
+            if self.fusion_mode == "branch_average":
+                logits, branch_info = self.apply_branch_average_fusion(parts)
+            else:
+                logits, branch_info = self.apply_branch_residual_fusion(parts)
+            if return_branch_info:
+                return logits, branch_info
+            return logits
         encoded = self.encode_sample(
             x_price,
             evidence,
@@ -1432,6 +1660,8 @@ def classification_metrics(y_true: np.ndarray, y_pred: np.ndarray, y_prob: np.nd
     metrics = {
         "n": int(len(y_true)),
         "accuracy": float(accuracy_score(y_true, y_pred)),
+        "balanced_accuracy": float(balanced_accuracy_score(y_true, y_pred)),
+        "cohen_kappa": float(cohen_kappa_score(y_true, y_pred)),
         "f1_macro": float(f1_score(y_true, y_pred, average="macro")),
         "f1_micro": float(f1_score(y_true, y_pred, average="micro")),
         "auroc": float("nan"),
@@ -1471,6 +1701,143 @@ def evaluate(model, loader, criterion, device: torch.device, max_batches: int | 
         torch.cat(probs).numpy(),
         float(np.mean(losses)) if losses else math.nan,
     )
+
+
+def collect_outputs(model, loader, device: torch.device, max_batches: int | None = None) -> dict[str, np.ndarray]:
+    model.eval()
+    trues, preds, probs = [], [], []
+    with torch.no_grad():
+        for batch_idx, batch in enumerate(loader):
+            if max_batches is not None and batch_idx >= max_batches:
+                break
+            x_price, evidence, events, labels = collate_to_device(batch, device)
+            prob = F.softmax(model(x_price, evidence, events), dim=-1)
+            trues.append(labels.detach().cpu())
+            preds.append(torch.argmax(prob, dim=-1).detach().cpu())
+            probs.append(prob.detach().cpu())
+    if not trues:
+        return {
+            "y_true": np.asarray([], dtype=np.int64),
+            "encoder_pred": np.asarray([], dtype=np.int64),
+            "encoder_probs": np.zeros((0, 0), dtype=np.float32),
+        }
+    return {
+        "y_true": torch.cat(trues).numpy().astype(np.int64),
+        "encoder_pred": torch.cat(preds).numpy().astype(np.int64),
+        "encoder_probs": torch.cat(probs).numpy().astype(np.float32),
+    }
+
+
+def export_strict_encoder_bank(
+    bank_root: str | None,
+    dataset_name: str,
+    datasets: dict[str, FNSPIDStructuredDataset],
+    loaders: dict[str, DataLoader],
+    model,
+    device: torch.device,
+    strict_protocol_info: dict,
+    class_names: tuple[str, ...] | list[str],
+    args,
+    run_dir: Path,
+) -> dict | None:
+    if not bank_root:
+        return None
+    if strict_protocol_info.get("enabled") is not True:
+        raise ValueError("--strict_bank_root requires --strict_manifest.")
+    if strict_protocol_info.get("protocol") != "ttca_original_split_single_val_v1":
+        raise ValueError("--strict_bank_root currently supports ttca_original_split_single_val_v1.")
+    root = Path(bank_root).resolve()
+    dataset_dir = root / dataset_name
+    dataset_dir.mkdir(parents=True, exist_ok=True)
+
+    val_outputs = collect_outputs(model, loaders["val"], device)
+    final_outputs = collect_outputs(model, loaders["test"], device)
+    val_ids = np.asarray([str(row["sample_id"]) for row in datasets["val"].records])
+    final_ids = np.asarray([str(row["sample_id"]) for row in datasets["test"].records])
+    if len(val_ids) != int(val_outputs["encoder_probs"].shape[0]):
+        raise RuntimeError(f"{dataset_name} val output length mismatch during strict bank export.")
+    if len(final_ids) != int(final_outputs["encoder_probs"].shape[0]):
+        raise RuntimeError(f"{dataset_name} final_test output length mismatch during strict bank export.")
+
+    np.savez(
+        dataset_dir / "val.npz",
+        sample_ids=val_ids,
+        encoder_pred=val_outputs["encoder_pred"],
+        encoder_probs=val_outputs["encoder_probs"],
+        y_true=val_outputs["y_true"],
+    )
+    np.savez(
+        dataset_dir / "final_test.npz",
+        sample_ids=final_ids,
+        encoder_pred=final_outputs["encoder_pred"],
+        encoder_probs=final_outputs["encoder_probs"],
+    )
+    metadata = {
+        "method": "structured_evidence_only_strict_encoder_bank",
+        "source_run_dir": str(run_dir),
+        "dataset": dataset_name,
+        "seed": int(args.seed),
+        "class_names": list(class_names),
+        "strict_protocol": strict_protocol_info,
+        "files": {
+            "val": "val.npz",
+            "final_test": "final_test.npz",
+        },
+        "sizes": {
+            "val": int(len(val_ids)),
+            "final_test": int(len(final_ids)),
+        },
+        "model": {
+            "d_model": args.d_model,
+            "num_classes": len(class_names),
+            "seq_len": args.seq_len,
+            "price_features": list(parse_price_features(args.price_features, valid_features=timecap_dataset_metadata(dataset_name)["price_features"])),
+            "n_heads": args.n_heads,
+            "layers": args.layers,
+            "dropout": args.dropout,
+            "timeseries_tokenizer": args.timeseries_tokenizer,
+            "multi_timeseries_tokenizers": args.multi_timeseries_tokenizers,
+            "patch_len": args.patch_len,
+            "patch_stride": args.patch_stride,
+            "phase_period": args.phase_period,
+            "frequency_mode": args.frequency_mode,
+            "fusion_mode": args.fusion_mode,
+            "event_mode": args.event_mode,
+            "summary_text_mode": args.summary_text_mode,
+            "summary_text_embedding_dim": args.summary_text_embedding_dim,
+            "event_context_mode": args.event_context_mode,
+            "event_context_dim": args.event_context_dim,
+            "gate_context": args.gate_context,
+            "gate_floor": args.gate_floor,
+            "gate_init_bias": args.gate_init_bias,
+            "branch_aux_lambda": args.branch_aux_lambda,
+            "branch_diversity_lambda": args.branch_diversity_lambda,
+            "branch_alpha_mode": args.branch_alpha_mode,
+            "branch_residual_scale": args.branch_residual_scale,
+            "branch_null_reference": args.branch_null_reference,
+        },
+        "optimization": {
+            "epochs_requested": args.epochs,
+            "batch_size": args.batch_size,
+            "learning_rate": args.learning_rate,
+            "weight_decay": args.weight_decay,
+            "loss_type": args.loss_type,
+        },
+        "label_policy": {
+            "val_contains_y_true": True,
+            "final_test_contains_y_true": False,
+        },
+    }
+    write_json(dataset_dir / "metadata.json", metadata)
+    return {
+        "root": str(root),
+        "dataset_dir": str(dataset_dir),
+        "val_npz": str(dataset_dir / "val.npz"),
+        "final_test_npz": str(dataset_dir / "final_test.npz"),
+        "metadata": str(dataset_dir / "metadata.json"),
+        "sizes": metadata["sizes"],
+        "label_policy": metadata["label_policy"],
+    }
 
 
 def collect_gate_stats(model, loader, device: torch.device, max_batches: int | None = None) -> dict | None:
@@ -1527,6 +1894,45 @@ def collect_gate_stats(model, loader, device: torch.device, max_batches: int | N
     }
 
 
+def collect_branch_diagnostics(model, loader, device: torch.device, max_batches: int | None = None) -> dict | None:
+    if getattr(model, "fusion_mode", None) not in {"branch_average", "branch_residual"}:
+        return None
+    model.eval()
+    labels = []
+    branch_logits: dict[str, list[torch.Tensor]] = {}
+    residual_norms: dict[str, list[torch.Tensor]] = {}
+    alpha_values = {}
+    with torch.no_grad():
+        for batch_idx, batch in enumerate(loader):
+            if max_batches is not None and batch_idx >= max_batches:
+                break
+            x_price, evidence, events, batch_labels = collate_to_device(batch, device)
+            _logits, info = model(x_price, evidence, events, return_branch_info=True)
+            labels.append(batch_labels.detach().cpu())
+            for label, logits in info["branch_logits"].items():
+                branch_logits.setdefault(label, []).append(logits.detach().cpu())
+            for label, residual in info.get("residuals", {}).items():
+                residual_norms.setdefault(label, []).append(residual.norm(dim=-1).detach().cpu())
+            for label, alpha in info.get("alpha", {}).items():
+                alpha_values[label] = alpha.detach().cpu().tolist()
+    if not labels:
+        return {"branch_metrics": {}, "residual_norm": {}, "alpha": alpha_values}
+    y_true = torch.cat(labels).numpy()
+    diagnostics = {}
+    for label, logits_list in branch_logits.items():
+        logits = torch.cat(logits_list)
+        probs = F.softmax(logits, dim=-1).numpy()
+        preds = np.argmax(probs, axis=-1)
+        diagnostics[label] = classification_metrics(y_true, preds, probs)
+    return {
+        "branch_metrics": diagnostics,
+        "residual_norm": {
+            label: float(torch.cat(values).mean().item()) for label, values in residual_norms.items()
+        },
+        "alpha": alpha_values,
+    }
+
+
 def train_epoch(
     model,
     loader,
@@ -1544,7 +1950,24 @@ def train_epoch(
             break
         x_price, evidence, events, labels = collate_to_device(batch, device)
         optimizer.zero_grad(set_to_none=True)
-        if gate_sparsity_lambda > 0 and getattr(model, "fusion_mode", None) == "sigmoid_gated_append":
+        if getattr(model, "fusion_mode", None) in {"branch_average", "branch_residual"}:
+            logits, branch_info = model(x_price, evidence, events, return_branch_info=True)
+            loss = criterion(logits, labels)
+            branch_logits = branch_info["branch_logits"]
+            if model.branch_aux_lambda > 0:
+                branch_losses = [criterion(branch_logits[label], labels) for label in branch_info["labels"]]
+                loss = loss + model.branch_aux_lambda * torch.stack(branch_losses).mean()
+            if model.fusion_mode == "branch_residual" and model.branch_diversity_lambda > 0:
+                residuals = list(branch_info["residuals"].values())
+                if len(residuals) > 1 and labels.shape[0] > 1:
+                    normalized = [F.normalize(residual - residual.mean(dim=0, keepdim=True), dim=-1) for residual in residuals]
+                    diversity_terms = [
+                        (left * right).sum(dim=-1).pow(2).mean()
+                        for index, left in enumerate(normalized)
+                        for right in normalized[index + 1 :]
+                    ]
+                    loss = loss + model.branch_diversity_lambda * torch.stack(diversity_terms).mean()
+        elif gate_sparsity_lambda > 0 and getattr(model, "fusion_mode", None) == "sigmoid_gated_append":
             logits, gate_info = model(x_price, evidence, events, return_gate_weights=True)
             loss = criterion(logits, labels)
             if gate_info and gate_info.get("weights") is not None:
@@ -1613,7 +2036,10 @@ def load_event_text_embedding_bank(path: str | None) -> tuple[dict[str, np.ndarr
     }
 
 
-def load_summary_text_embedding_bank(path: str | None) -> tuple[dict[str, np.ndarray], int, dict]:
+def load_summary_text_embedding_bank(
+    path: str | None,
+    allowed_sample_ids: set[str] | None = None,
+) -> tuple[dict[str, np.ndarray], int, dict]:
     if not path:
         return {}, 0, {"path": None, "loaded": 0, "embedding_dim": 0}
     data = np.load(Path(path), allow_pickle=False)
@@ -1623,10 +2049,20 @@ def load_summary_text_embedding_bank(path: str | None) -> tuple[dict[str, np.nda
         raise ValueError(f"Expected summary embeddings with shape [sample, dim], got {embeddings.shape}")
     if len(sample_ids) != embeddings.shape[0]:
         raise ValueError(f"sample_ids length {len(sample_ids)} != embedding rows {embeddings.shape[0]}")
-    bank = {sample_id: embeddings[idx] for idx, sample_id in enumerate(sample_ids)}
+    bank = {
+        sample_id: embeddings[idx]
+        for idx, sample_id in enumerate(sample_ids)
+        if allowed_sample_ids is None or sample_id in allowed_sample_ids
+    }
+    if allowed_sample_ids is not None:
+        missing = allowed_sample_ids.difference(bank)
+        if missing:
+            raise RuntimeError(f"Summary embedding bank is missing allowed sample IDs: {sorted(missing)[:10]}")
     return bank, int(embeddings.shape[-1]), {
         "path": str(path),
         "loaded": len(bank),
+        "archive_rows": len(sample_ids),
+        "restricted_to_allowed_sample_ids": allowed_sample_ids is not None,
         "shape": list(embeddings.shape),
         "embedding_dim": int(embeddings.shape[-1]),
     }
@@ -1743,8 +2179,16 @@ def run_dir_for(args) -> Path:
 
 
 def main() -> None:
+    run_started_at = time.time()
     args = parse_args()
     timecap_dataset = args.timecap_dataset != "none"
+    if args.output_root is None:
+        run_root_name = "runs_timecap_ttca" if timecap_dataset else "runs_fnspid_structured"
+        args.output_root = str(REPO_ROOT / "experiments" / "time_series_multimodal_tta" / run_root_name)
+    if args.development_only and not args.strict_manifest:
+        raise ValueError("--development_only requires --strict_manifest.")
+    if args.development_only and args.strict_bank_root:
+        raise ValueError("--development_only forbids --strict_bank_root and final-test bank export.")
     if timecap_dataset and args.evidence_mode == "structured":
         print(
             json.dumps(
@@ -1768,6 +2212,21 @@ def main() -> None:
         records, timecap_meta = load_timecap_records(args.timecap_dataset, args.timecap_data_root)
         dataset_name = args.timecap_dataset
         records, strict_protocol_info = apply_strict_manifest_splits(records, dataset_name, args.strict_manifest)
+        if args.development_only:
+            excluded_test_count = sum(1 for row in records if row["split"] == "test")
+            records = [row for row in records if row["split"] != "test"]
+            loaded_original_split_counts = Counter(str(row.get("original_split", "")) for row in records)
+            strict_protocol_info = {
+                **strict_protocol_info,
+                "development_only": True,
+                "loaded_record_count": len(records),
+                "heldout_record_count": 0,
+                "excluded_heldout_record_count": excluded_test_count,
+                "strict_scope": "train_validation_only",
+                "test_records_loaded": False,
+                "split_mapping": {"train": "train", "val": "val", "final_test": "excluded"},
+                "original_split_counts_in_loaded_rows": dict(loaded_original_split_counts),
+            }
         data_source = {
             "type": timecap_meta["type"],
             "dataset": args.timecap_dataset,
@@ -1792,8 +2251,10 @@ def main() -> None:
     event_text_embeddings, event_text_dim, event_text_info = load_event_text_embedding_bank(args.event_text_embedding_path)
     if event_text_dim:
         args.event_text_embedding_dim = event_text_dim
+    allowed_summary_ids = {str(row["sample_id"]) for row in records} if args.development_only else None
     summary_text_embeddings, summary_text_dim, summary_text_info = load_summary_text_embedding_bank(
-        args.summary_text_embedding_path if args.summary_text_mode != "none" else None
+        args.summary_text_embedding_path if args.summary_text_mode != "none" else None,
+        allowed_sample_ids=allowed_summary_ids,
     )
     if summary_text_dim:
         args.summary_text_embedding_dim = summary_text_dim
@@ -1820,7 +2281,7 @@ def main() -> None:
         event_context_dim=event_context_dim,
         class_names=class_names,
     )
-    if not datasets["test"]:
+    if not datasets["test"] and not args.development_only:
         raise RuntimeError("Need non-empty test split.")
     loaders = {
         split: DataLoader(
@@ -1897,14 +2358,40 @@ def main() -> None:
         model.load_state_dict(best_state)
     refresh_retrieval_memory(model, loaders["train"], device)
     val_metrics = evaluate(model, loaders["val"], criterion, device, args.max_eval_batches) if len(datasets["val"]) else None
-    test_metrics = evaluate(model, loaders["test"], criterion, device, args.max_eval_batches)
-    test_gate_stats = collect_gate_stats(model, loaders["test"], device, args.max_eval_batches)
+    branch_diagnostics = collect_branch_diagnostics(model, loaders["val"], device, args.max_eval_batches)
+    strict_single_val = strict_protocol_info.get("protocol") == "ttca_original_split_single_val_v1"
+    if args.development_only:
+        test_metrics = None
+        test_gate_stats = None
+        test_metric_scope = "not_loaded_development_only"
+    elif strict_single_val:
+        test_metrics = None
+        test_gate_stats = None
+        test_metric_scope = "not_evaluated_final_test"
+    else:
+        test_metrics = evaluate(model, loaders["test"], criterion, device, args.max_eval_batches)
+        test_gate_stats = collect_gate_stats(model, loaders["test"], device, args.max_eval_batches)
+        test_metric_scope = "strict_dev" if strict_protocol_info.get("enabled") else "standard_test"
+    strict_encoder_bank_info = export_strict_encoder_bank(
+        args.strict_bank_root,
+        dataset_name,
+        datasets,
+        loaders,
+        model,
+        device,
+        strict_protocol_info,
+        class_names,
+        args,
+        run_dir,
+    )
     summary = {
         "dataset": dataset_name,
         "method": "structured_evidence_only",
         "model_class": "MyStructuredModel",
-        "protocol_scope": "strict_dev_encoder" if strict_protocol_info.get("enabled") else "standard",
+        "protocol_scope": strict_protocol_info.get("strict_scope", "strict_dev_encoder") if strict_protocol_info.get("enabled") else "standard",
         "strict_protocol": strict_protocol_info,
+        "development_only": bool(args.development_only),
+        "strict_encoder_bank": strict_encoder_bank_info,
         "input": data_source.get("input"),
         "data_source": data_source,
         "run_dir": str(run_dir),
@@ -1914,6 +2401,7 @@ def main() -> None:
         "price_features": list(price_features),
         "num_price_features": len(price_features),
         "timeseries_tokenizer": args.timeseries_tokenizer,
+        "multi_timeseries_tokenizers": args.multi_timeseries_tokenizers,
         "patch_len": args.patch_len,
         "patch_stride": args.patch_stride,
         "phase_period": args.phase_period,
@@ -1939,9 +2427,12 @@ def main() -> None:
             "supervised_contrastive_retrieval_loss",
         ],
         "active_modules": [
+            *(["multi_timeseries_tokenizer_branches"] if args.multi_timeseries_tokenizers else []),
             *(["samplewise_softmax_modality_gate"] if args.fusion_mode == "gated_append" else []),
             *(["gated_attention_inspired_sigmoid_modality_gate"] if args.fusion_mode == "sigmoid_gated_append" else []),
             *(["modality_token_transformer_fusion"] if args.fusion_mode == "token_transformer" else []),
+            *(["branch_supervised_average_fusion"] if args.fusion_mode == "branch_average" else []),
+            *(["branch_supervised_residual_fusion"] if args.fusion_mode == "branch_residual" else []),
             *(["train_time_event_context_adapter"] if args.event_context_mode != "none" else []),
         ],
         "model": {
@@ -1954,6 +2445,7 @@ def main() -> None:
             "layers": args.layers,
             "dropout": args.dropout,
             "timeseries_tokenizer": args.timeseries_tokenizer,
+            "multi_timeseries_tokenizers": args.multi_timeseries_tokenizers,
             "patch_len": args.patch_len,
             "patch_stride": args.patch_stride,
             "phase_period": args.phase_period,
@@ -1968,6 +2460,11 @@ def main() -> None:
             "gate_context": args.gate_context,
             "gate_floor": args.gate_floor,
             "gate_init_bias": args.gate_init_bias,
+            "branch_aux_lambda": args.branch_aux_lambda,
+            "branch_diversity_lambda": args.branch_diversity_lambda,
+            "branch_alpha_mode": args.branch_alpha_mode,
+            "branch_residual_scale": args.branch_residual_scale,
+            "branch_null_reference": args.branch_null_reference,
         },
         "optimization": {
             "epochs_requested": args.epochs,
@@ -1977,6 +2474,9 @@ def main() -> None:
             "weight_decay": args.weight_decay,
             "loss_type": args.loss_type,
             "gate_sparsity_lambda": args.gate_sparsity_lambda,
+            "branch_aux_lambda": args.branch_aux_lambda,
+            "branch_diversity_lambda": args.branch_diversity_lambda,
+            "branch_alpha_mode": args.branch_alpha_mode,
             "init_checkpoint": args.init_checkpoint,
             "max_train_batches": args.max_train_batches,
             "max_eval_batches": args.max_eval_batches,
@@ -1984,12 +2484,26 @@ def main() -> None:
         "best_epoch": best_epoch,
         "best_val_metrics": val_metrics,
         "test_metrics": test_metrics,
-        "test_metric_scope": "strict_dev" if strict_protocol_info.get("enabled") else "standard_test",
+        "test_metric_scope": test_metric_scope,
         "test_gate_stats": test_gate_stats,
+        "branch_diagnostics": branch_diagnostics,
         "history": history,
+        "runtime_seconds": time.time() - run_started_at,
     }
     write_json(run_dir / "summary.json", summary)
-    print(json.dumps({"saved": str(run_dir / "summary.json"), "test_metrics": test_metrics}, ensure_ascii=True, allow_nan=True, indent=2))
+    print(
+        json.dumps(
+            {
+                "saved": str(run_dir / "summary.json"),
+                "best_val_metrics": val_metrics,
+                "test_metric_scope": test_metric_scope,
+                "strict_encoder_bank": strict_encoder_bank_info,
+            },
+            ensure_ascii=True,
+            allow_nan=True,
+            indent=2,
+        )
+    )
 
 
 if __name__ == "__main__":

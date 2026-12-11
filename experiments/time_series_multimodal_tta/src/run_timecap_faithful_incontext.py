@@ -538,9 +538,9 @@ def build_user_prompt(
         name = FINANCE_NAMES[bundle.target]
         chunks = [
             f"Your task is to predict whether the {name} price will:\n"
-            "(1) Decrease: decrease by more than 1%\n"
-            "(2) Increase: increase by more than 1%\n"
-            "(3) Neutral: change minimally, between -1% and 1%\n"
+            "(1) Decrease: next-day return < -1%\n"
+            "(2) Neutral: -1% <= next-day return <= 1%\n"
+            "(3) Increase: next-day return > 1%\n"
             "in the next market day. "
             f"First, review the following {len(retrieved)} examples of financial summaries and {name} "
             "outcomes so that you can refer to when making predictions.\n"

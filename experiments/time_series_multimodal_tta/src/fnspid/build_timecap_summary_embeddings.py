@@ -40,6 +40,14 @@ def parse_args() -> argparse.Namespace:
         description="Build frozen Qwen3 embeddings for TimeCAP GPT summaries."
     )
     parser.add_argument("--data_root", default=str(REPO_ROOT / "dataset"))
+    parser.add_argument(
+        "--summary_root",
+        default=None,
+        help=(
+            "Optional external root containing finance/, weather/, and healthcare/ summary directories. "
+            "When omitted, read dataset/<domain>/gpt_summary as before."
+        ),
+    )
     parser.add_argument("--model_dir", default=str(DEFAULT_MODEL_DIR))
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
     parser.add_argument("--device", default="cuda")
@@ -80,16 +88,20 @@ def parse_datasets(value: str) -> list[str]:
     return datasets
 
 
-def summary_paths_for_dataset(data_root: Path, dataset: str) -> list[tuple[str, Path]]:
+def summary_paths_for_dataset(
+    data_root: Path,
+    dataset: str,
+    summary_root: Path | None = None,
+) -> list[tuple[str, Path]]:
     if dataset in TIMECAP_FINANCE_DATASETS:
-        summary_dir = data_root / "finance" / "gpt_summary"
+        summary_dir = summary_root / "finance" if summary_root else data_root / "finance" / "gpt_summary"
         if not summary_dir.exists():
             raise FileNotFoundError(f"Missing TimeCAP finance summary directory: {summary_dir}")
         return [(path.stem, path) for path in sorted(summary_dir.glob("*.txt"), key=lambda item: int(item.stem))]
 
     if dataset in TIMECAP_WEATHER_DATASETS:
         city = dataset.split("_", 1)[1]
-        summary_dir = data_root / "weather" / "gpt_summary"
+        summary_dir = summary_root / "weather" if summary_root else data_root / "weather" / "gpt_summary"
         if not summary_dir.exists():
             raise FileNotFoundError(f"Missing TimeCAP weather summary directory: {summary_dir}")
         rows = []
@@ -101,7 +113,7 @@ def summary_paths_for_dataset(data_root: Path, dataset: str) -> list[tuple[str, 
 
     if dataset in TIMECAP_HEALTHCARE_DATASETS:
         indicator = dataset.split("_", 1)[1]
-        summary_dir = data_root / "healthcare" / "gpt_summary"
+        summary_dir = summary_root / "healthcare" if summary_root else data_root / "healthcare" / "gpt_summary"
         if not summary_dir.exists():
             raise FileNotFoundError(f"Missing TimeCAP healthcare summary directory: {summary_dir}")
         rows = []
@@ -138,8 +150,12 @@ def load_timecap_records_for_alignment(dataset: str, data_root: Path) -> list[di
     return records
 
 
-def aligned_summary_rows(data_root: Path, dataset: str) -> tuple[list[tuple[str, str, Path]], dict]:
-    paths_by_raw_id = dict(summary_paths_for_dataset(data_root, dataset))
+def aligned_summary_rows(
+    data_root: Path,
+    dataset: str,
+    summary_root: Path | None = None,
+) -> tuple[list[tuple[str, str, Path]], dict]:
+    paths_by_raw_id = dict(summary_paths_for_dataset(data_root, dataset, summary_root))
     rows: list[tuple[str, str, Path]] = []
     missing: list[str] = []
     records = load_timecap_records_for_alignment(dataset, data_root)
@@ -170,6 +186,7 @@ def main() -> None:
     args = parse_args()
     normalize_embeddings = args.normalize_embeddings and not args.no_normalize_embeddings
     data_root = Path(args.data_root)
+    summary_root = Path(args.summary_root) if args.summary_root else None
     model_dir = Path(args.model_dir)
     output_path = Path(args.output)
     datasets = parse_datasets(args.datasets)
@@ -186,9 +203,9 @@ def main() -> None:
     alignment: dict[str, dict] = {}
     for dataset in datasets:
         if args.source == "records":
-            rows, alignment[dataset] = aligned_summary_rows(data_root, dataset)
+            rows, alignment[dataset] = aligned_summary_rows(data_root, dataset, summary_root)
         else:
-            raw_rows = summary_paths_for_dataset(data_root, dataset)
+            raw_rows = summary_paths_for_dataset(data_root, dataset, summary_root)
             rows = [(f"{dataset}_{raw_id}", raw_id, path) for raw_id, path in raw_rows]
             alignment[dataset] = {
                 "records": None,
@@ -235,6 +252,7 @@ def main() -> None:
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "data_root": str(data_root),
+        "summary_root": str(summary_root) if summary_root else None,
         "model_dir": str(model_dir),
         "output": str(output_path),
         "datasets": datasets,

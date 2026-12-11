@@ -62,7 +62,7 @@ DEFAULT_PRICE_CHECKPOINT = (
     REPO_ROOT
     / "experiments"
     / "time_series_multimodal_tta"
-    / "runs_fnspid_structured"
+    / "runs_timecap_ttca"
     / "fnspid_price_only_e20"
     / "best_model.pth"
 )
@@ -70,7 +70,7 @@ DEFAULT_REFLECT_CHECKPOINT = (
     REPO_ROOT
     / "experiments"
     / "time_series_multimodal_tta"
-    / "runs_fnspid_structured"
+    / "runs_timecap_ttca"
     / "fnspid_llm_reflect_e20"
     / "best_model.pth"
 )
