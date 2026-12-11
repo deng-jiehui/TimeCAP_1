@@ -28,11 +28,7 @@ entropy vs margin vs conformal uncertainty；不同路由阈值；报告各类�
 ## 下一步
 先离线模拟路由，确认指标与成本，再考虑在线实现。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
