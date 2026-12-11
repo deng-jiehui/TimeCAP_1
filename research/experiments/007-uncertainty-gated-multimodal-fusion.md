@@ -28,11 +28,7 @@ encoder/model.py 的时间 patch 表征与文本 embedding 采用投影后复制
 ## 下一步
 稳定后再与 005、003 组合，联合结果需独立消融。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
