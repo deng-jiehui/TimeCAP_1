@@ -28,11 +28,7 @@ rank∈{4,8,16}、mixer 层数 1/2、是否共享权重；报告 macro-F1、参�
 ## 下一步
 可与 009 多尺度分支结合，但先独立验证通道交互是否有贡献。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
