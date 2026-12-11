@@ -28,11 +28,7 @@
 ## 下一步
 将 manifest schema 固化为 experiments 模板，并要求所有后续实验附带 run metadata。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
