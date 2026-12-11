@@ -28,11 +28,7 @@
 ## 下一步
 将最稳健的 loss 作为 003/007/009 的统一训练基线，避免每个方向自行选择 loss。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
