@@ -28,11 +28,7 @@ TimeCAP 使用 in-context examples，但固定/random 示例未必与当前 quer
 ## 下一步
 先做单模态检索作为基线，再进入 004 双模态排序。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
