@@ -28,11 +28,7 @@ TimeCAP 的摘要是两个 LLM 阶段之间的中间表示；单次生成可能�
 ## 下一步
 先用小子集验证质量筛选与蒸馏可行性，再扩大到七数据集。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
