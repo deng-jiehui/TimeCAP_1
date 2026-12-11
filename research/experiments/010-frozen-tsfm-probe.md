@@ -28,11 +28,7 @@ linear vs MLP probe、不同 pooling、冻结层输出；5 seeds。若有官方 
 ## 下一步
 仅对表现最好的一个 TSFM 做参数高效微调，不同时铺开多个模型。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
