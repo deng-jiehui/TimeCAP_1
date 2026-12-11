@@ -28,11 +28,7 @@ Weather、Finance、Healthcare 均具有时间非平稳性；单一 60/20/20 切
 ## 下一步
 将稳定的 rolling-origin 协议纳入正式实验模板。
 
-## undefined
-undefined
 
-## undefined
-undefined
 
 ## 相关参考
 - TimeCAP (AAAI 2025): https://arxiv.org/abs/2502.11418
