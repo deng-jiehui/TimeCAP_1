@@ -571,6 +571,22 @@ run_topic_control training_exposure.py verify
 
 第二段全量明细和配对区间在 `shared_question/quotation_history/`，第一段反馈对照在其下的 `training/`。这些附加检查只解释已观察的机制，不能替代前瞻实验。
 
+## 用此前读过的正文修正训练奖励
+
+仅在最早训练段，根据当时已读的正文修正自主与自动之间的查证差值。同一时点四条探索路径的先后不影响奖励。另在原来同一任务、提案位置、两边是否答对、后续可见时间范围完全相同的样本中，按固定种子随机移动同样数量的奖励变化。两组的训练次数和正负偏好数量相同，允许重合。从原始模型训练，只补算尚未缓存的训练输入，原模型和预测归档保持不变。
+
+```bash
+run_topic_control credit_correction.py test
+run_topic_control credit_correction.py register
+run_topic_control credit_correction.py fit --physical="$card"
+run_topic_control credit_correction.py check
+for method in unused matched; do
+    run_topic_control credit_correction.py "$method" --physical="$card"
+done
+run_topic_control credit_correction.py verify
+run_topic_control credit_read.py test
+```
+
 ## 无需模型即可核对结果文件
 
 在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
