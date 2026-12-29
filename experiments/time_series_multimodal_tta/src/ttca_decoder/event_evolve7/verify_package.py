@@ -151,6 +151,12 @@ def check_panel(files,name,n_arms):
 
 
 def check_backstop(files):
+    quality="shared_question/format"
+    summary=files.note(quality+"/manifest")
+    files.tables(quality,summary["files"])
+    labels=files.rows(quality+"/markers.csv")
+    ensure(summary["labels"] is False and len(labels)==107*3*5,quality)
+    ensure(Counter(v["status"]for v in labels)==summary["totals"],quality)
     folder="shared_question/fallback"
     record=files.note(folder+"/report")
     ensure(record["labels"] is False,folder)

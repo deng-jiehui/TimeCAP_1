@@ -452,6 +452,8 @@ for mode in target sham; do
   run_topic_control shared_fit.py "$mode" --physical="$card"
 done
 run_topic_control shared_fit.py verify
+run_topic_control generation_quality.py audit
+run_topic_control generation_quality.py verify
 run_topic_control shared_reader.py embed --physical="$card"
 # 在打开本轮文章前保存自主查询与自动检索的分配
 run_topic_control initiative_policy.py assign
@@ -469,7 +471,9 @@ run_topic_control shared_report.py verify
 
 ## 只有格式失败时才委托自动检索
 
-三种按真实时间训练的提问方式，一共 963 次分配，其中 59 个请求格式失败。事先登记一项只使用训练归档的检查。在读取统一核验结果之前，规定仅当提问无法解析且尚未发起搜索时，沿用当前时点、当前种子的自动检索。主动放弃、查无结果、没有找到引文、核验未通过均不可换一篇。规则只依赖检索前已经知道的信息，每次仍最多读一篇。
+原文偏好的三种训练方式一共分配 963 次请求，其中 59 次格式失败。另两组有 53 次格式失败。用 `generation_quality.py` 诊断五种方式的 1,605 次输出，保留真实解析状态。全部 112 次格式失败集中在三个天气任务，101 次有重复的连续四词段。47 次在第二个分隔符后只重复了先前字段或其前缀，只有 23 次初始两个字段符合原提示长度。该标记只描述语法，不代表语义正确。按原文偏好全量训练、统一问题交换、随机交换的格式失败数依次为 16、40、13，失败比例不能从结果中扣除。
+
+事先登记一项只使用训练归档的检查。在读取统一核验结果之前，规定仅当提问无法解析且尚未发起搜索时，沿用当前时点、当前种子的自动检索。主动放弃、查无结果、没有找到引文、核验未通过均不可换一篇。规则只依赖检索前已经知道的信息，每次仍最多读一篇。
 
 ```bash
 # 上一节已在 shared_fit.py verify 前登记
