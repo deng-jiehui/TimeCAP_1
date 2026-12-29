@@ -11,88 +11,6 @@ python3 "$ex/news_entry.py" --source-check
 bash "$parent" "$ex/news_entry.py" --imports
 ```
 
-训练只从第一段取偏好。对同一提问，若智能体选中的结果与原首条不同，比较直接回答概率与引文能否核实。此前通过双重预检的任务改用相对同一基础预测的半布里尔损失减少量。相同动作、平局和重复提示不提供新训练对。对正、负字母共用相同输入状态，只拟合动作的第一个词元。独立训练的选择参数不修改提问或最终阅读器。
-
-```bash
-run_topic_control choice_train.py probe
-run_topic_control choice_train.py plan
-run_topic_control choice_train.py fit --physical="$card"
-run_topic_control choice_train.py check
-for seed in 2022 2024 2026; do
-  run_topic_control open_reports.py second --seed "$seed" --physical="$card"
-done
-run_topic_control choice_reader.py trained prepare
-run_topic_control choice_reader.py trained both --physical="$card"
-run_topic_control choice_reader.py trained check
-```
-
-## 智能体怎样从检索结果中选出值得读的文章
-
-`open_reports.py` 和 `choice_reader.py` 在原问题、更新版资料库及正文预算都不变时，允许智能体决定打开哪条返回结果，或者放弃。自由生成的问题不受固定新闻主题限制。结果由当前时点的实际检索产生。为用单个字母表示选文，最多展示前 25 条的标题、可用时间及资料类型，另有放弃选项。按时点固定种子打乱，隐藏原始名次。正文不会出现在选择提示中。系统只打开最后选中的一篇的一个片段。预测器看不到提问和排序分数。没有产生合法问题的时点也在分母中。
-
-普通自动、未训练首问、原训练首问、按历史版次更新的首问使用相同标题选择规则。第一轮按原先三个探索问题加普通自动检索，同一问题分别查看默认首篇和原始模型选择。预读标题需要多一次 9B 判断，不能称为计算成本相同。此前已经存在[单词元重排](https://arxiv.org/abs/2406.15657)和[下游反馈训练重排器](https://arxiv.org/abs/2604.02091)，本实验检查的是历史预测得失能否帮助时序智能体做出更有用的决定。
-
-```bash
-run_topic_control open_reports.py register
-for stage in first second; do
-  run_topic_control open_reports.py "$stage" --physical="$card"
-  run_topic_control choice_reader.py "$stage" prepare
-  run_topic_control choice_reader.py "$stage" both --physical="$card"
-  run_topic_control choice_reader.py "$stage" check
-done
-```
-
-## 冻结结果与核对方法
-
-| 后段条件 | 七任务等权宏 F1 (%) | 解释 |
-|---|---:|---|
-| 保留常规背景 | 56.330 ± 1.980 | 只去掉新增外部事件 |
-| 同预算普通自动检索 | 51.978 ± 2.875 | 问题与历史摘要 |
-| 历史反馈自动检索 | 52.174 ± 2.587 | 引用更早的反馈 |
-| 未训练提问 | 51.730 ± 2.825 | 原始 9B |
-| 只更新选题 | 52.931 ± 2.855 | 原模型续写搜索词 |
-| 只更新措辞 | 54.301 ± 4.746 | 原模型确定主题 |
-| 只学原文支持 | 51.723 ± 2.859 | 没有得失偏好 |
-| 离线学习 | 53.822 ± 2.472 | 不用新权重替换第二轮首问 |
-| 训练选题与措辞并继续探索 | 54.348 ± 3.084 | 预先登记的主方案 |
-| 上一行只给标题和元数据 | 55.883 ± 0.662 | 遮蔽正文 |
-| 上述主方案仅在直接回答且有连续引文时修正 | 56.336 ± 2.018 | 核验后的诊断组 |
-
-三个训练种子均超过普通自动且均低于原背景。相对普通自动的配对区间为 [+0.726, +4.113] 个百分点，校正后 [+0.073, +5.723]，块长改为 4 时校正区间跨零。按三种子投票纠正 2 次、改错 2 次，精确 p 为 1。相对背景的校正区间为 [−7.388, +4.814]。仅纽约通过基础能力预检，主方案比该任务自动检索低 2.40 个百分点。受限于历史样本的使用情况和负对照，不能声称架构有稳定增益。
-
-执行 `run_topic_control body_value.py` 从既有消融记录核对正文作用，再使用 `--verify` 检查签名。相比只保留标题和元数据，加入原文片段后 14 个时点的多数票改变，3 次改对、10 次改错、1 次仍错。详细统计位于本地 `search_attribution/text_audit/`。正式主方案总计 342 次分配，停止 65 次，格式错误和缺失均为零，75 次原概率不变。另有单列的 107 个开发位置，均属原训练期，两个时段不合并。
-
-补充实验的训练统计模块为 `edition_report.py`。用 `dry` 做模拟检查，再用 `freeze` 绑定 107 个时点、4 个提问策略、3 种资料条件和 3 个训练种子。完成后运行 `report`，以后的检查只用 `verify`。训练得失优先按时点、文档和片段复用原记录。对于此前未读过的材料，仅使用已获资格的训练任务。未通过预检的任务不分配预测奖励。统计中的 `value` 为相对固定常规背景的半布里尔损失减少量，较大更好。确切检验只用于能否给出有逐字支持的回答。所有对照都是训练诊断，不能据此推断外部测试结果。
-
-## 让更新后的历史报道改变提问训练
-
-`wire_editions.py` 使用已有的 [IEM 公告归档](https://mesonet.agron.iastate.edu/nws/text.php) 中 2012 年三个发布机构的分区原文。需要本地 `timecap_origin7_zfp_emb06_d64_lr-1e4_bs16_s2022-26/zones` 中 10 月 1 日、11 月 15 日起的共 6 份压缩包和校验清单。按历史地区编码和当地地名定位完整段落，文件时刻、报头和当地印刷时钟一致后再延迟 30 分钟。取 12 小时内、当地日期相同且带当晚段落的最近版本。[产品清除时刻](https://www.weather.gov/media/directives/010_pdfs/pd01017002curr.pdf)只约束资料是否仍可供检索，不用来替代预报有效期。
-
-- 在原库、只追加同一晚段落确有改动的版本、追加所有合格版本这三种条件下比较。文字改动可以是气温或风向，不能一概称为降水变化或正式更正。过去一版仅用于核验有无变化，阅读器仍只读新版的一段。没有逐任务特判的搜索、训练或预测逻辑。
-- 第一轮回放同一组三个问题。只对有改动的材料重算训练信用。原有 95 个偏好位置保持样本及目标，能形成新配对时采用新配对，否则保留旧配对。没有变化时复用权重。9B 生成时只能看原先的时点信息。第一次学习可以影响下一轮查什么，下一轮回答不会改动本轮训练。
-- 第二轮仍是已用过的训练段。对所有 107 个时点保存判断与连续引文。仅在预检允许的任务记录训练概率损失。与正式冻结比较的输入和预测隔离。时点按共同日历成块配对，块长 8、4、16，重抽样 20,000 次。
-
-```bash
-run_topic_control wire_editions.py
-run_topic_control edition_replay.py design
-run_topic_control edition_replay.py wire --physical="$card"
-for stage in first second; do
-  run_topic_control edition_replay.py "$stage" prepare
-  run_topic_control edition_replay.py "$stage" judge --physical="$card"
-done
-run_topic_control edition_fit.py pairs
-run_topic_control edition_fit.py fit --physical="$card"
-run_topic_control edition_fit.py generate --physical="$card"
-run_topic_control edition_replay.py rewrites --physical="$card"
-run_topic_control edition_replay.py refit prepare
-run_topic_control edition_replay.py refit judge --physical="$card"
-run_topic_control edition_fit.py verify
-```
-
-本次 26 个不同的待纠正问题共影响 29 对。看原文和盲改写各得到 3 条可验证回答，但这 6 条都换了材料。两组实际替换均为 0。第二轮的 642 个位置逐条核对原模型、问题键和答案后复用。不会把未发生的训练更新记作两次独立试验。补充正文按原问题回放时，自主检索可核验回答由 124/321 增至 126/321，自动检索维持 67/107。分子使用样本合计，包含停止与无效输出。这些数值衡量的是问答和原文的一致性。
-
-训练诊断阶段运行 `run_topic_control lesson_audit.py`，以后只运行 `run_topic_control lesson_audit.py --verify`。在 `query_lessons/rates.csv` 核对七任务等权、按样本汇总和逐种子计数。`pairs.csv` 保存配对时间块描述区间，以 8 个时点为主，4 和 16 为敏感性检查。确切检验比较每个种子的成功与失败变化，还列出每个时点三种子多数的汇总。没有对多重比较校正，也没有把重复的自动检索计成三个独立样本。两个训练段都参与过此前研究，只能说明训练机制。
-
 版本库保留算法、启动器、依赖和任务配置。训练归档、模型、正文、向量、逐例预测和答案均未随代码上传。历史索引位于 `experiments/time_series_multimodal_tta/runs_timecap_ttca/timecap_event_search7_qwen35_9b_h64_b2_tok48_s2022-26` 下，完整导入需 `preflight.csv` 和 `value/<任务>.json` 七份划分元数据。运行入口在旧版实现目录缺失时会使用本分支中同版本的三个源文件。不会自动下载模型或改写已有训练文件。历史复现还依赖已冻结的常规背景、各轮先验预测、按日期保存的资料和本地 9B，只有源码时不能生成原始分数。
 
 实验相对路径包括 `preference_design.json`、`base/complete.json`、`base/preflight.csv`、`news/directory.csv` 与 `news/coverage_confirmed.csv`。
@@ -129,6 +47,26 @@ run_topic_control edition_fit.py verify
 ### 时间顺序和外推范围
 
 七项任务在各自日历内先后划分。原有训练记录的日期范围不同，跨任务共享权重没有全局单一日历截止日。后续段的背景直接复用前人已拟合的较强预测器，不能将这里的结果视作跨领域实时上线测试。新研究没有打开任何原论文测试标签。早期、后续数据都出自曾使用过的训练位置。开发期预检和历史资格同时通过的只有纽约降雨，后者的真实预测效果才可指导提问偏好。其余任务在没有结果监督的前提下提供查证信号，预测表现只作负对照。健康两个任务在后段仅有 3 和 4 个时点。
+
+## 冻结结果与核对方法
+
+| 后段条件 | 七任务等权宏 F1 (%) | 解释 |
+|---|---:|---|
+| 保留常规背景 | 56.330 ± 1.980 | 只去掉新增外部事件 |
+| 同预算普通自动检索 | 51.978 ± 2.875 | 问题与历史摘要 |
+| 历史反馈自动检索 | 52.174 ± 2.587 | 引用更早的反馈 |
+| 未训练提问 | 51.730 ± 2.825 | 原始 9B |
+| 只更新选题 | 52.931 ± 2.855 | 原模型续写搜索词 |
+| 只更新措辞 | 54.301 ± 4.746 | 原模型确定主题 |
+| 只学原文支持 | 51.723 ± 2.859 | 没有得失偏好 |
+| 离线学习 | 53.822 ± 2.472 | 不用新权重替换第二轮首问 |
+| 训练选题与措辞并继续探索 | 54.348 ± 3.084 | 预先登记的主方案 |
+| 上一行只给标题和元数据 | 55.883 ± 0.662 | 遮蔽正文 |
+| 上述主方案仅在直接回答且有连续引文时修正 | 56.336 ± 2.018 | 核验后的诊断组 |
+
+三个训练种子均超过普通自动且均低于原背景。相对普通自动的配对区间为 [+0.726, +4.113] 个百分点，校正后 [+0.073, +5.723]，块长改为 4 时校正区间跨零。按三种子投票纠正 2 次、改错 2 次，精确 p 为 1。相对背景的校正区间为 [−7.388, +4.814]。仅纽约通过基础能力预检，主方案比该任务自动检索低 2.40 个百分点。受限于历史样本的使用情况和负对照，不能声称架构有稳定增益。
+
+执行 `run_topic_control body_value.py` 从既有消融记录核对正文作用，再使用 `--verify` 检查签名。相比只保留标题和元数据，加入原文片段后 14 个时点的多数票改变，3 次改对、10 次改错、1 次仍错。详细统计位于本地 `search_attribution/text_audit/`。正式主方案总计 342 次分配，停止 65 次，格式错误和缺失均为零，75 次原概率不变。另有单列的 107 个开发位置，均属原训练期，两个时段不合并。
 
 ## 复现与核验
 
@@ -268,3 +206,76 @@ else
 fi
 run_topic_control lesson_fit.py verify
 ```
+
+本次 26 个不同的待纠正问题共影响 29 对。看原文和盲改写各得到 3 条可验证回答，但这 6 条都换了材料。两组实际替换均为 0。第二轮的 642 个位置逐条核对原模型、问题键和答案后复用。不会把未发生的训练更新记作两次独立试验。补充正文按原问题回放时，自主检索可核验回答由 124/321 增至 126/321，自动检索维持 67/107。分子使用样本合计，包含停止与无效输出。这些数值衡量的是问答和原文的一致性。
+
+训练诊断阶段运行 `run_topic_control lesson_audit.py`，以后只运行 `run_topic_control lesson_audit.py --verify`。在 `query_lessons/rates.csv` 核对七任务等权、按样本汇总和逐种子计数。`pairs.csv` 保存配对时间块描述区间，以 8 个时点为主，4 和 16 为敏感性检查。确切检验比较每个种子的成功与失败变化，还列出每个时点三种子多数的汇总。没有对多重比较校正，也没有把重复的自动检索计成三个独立样本。两个训练段都参与过此前研究，只能说明训练机制。
+
+## 让更新后的历史报道改变提问训练
+
+`wire_editions.py` 使用已有的 [IEM 公告归档](https://mesonet.agron.iastate.edu/nws/text.php) 中 2012 年三个发布机构的分区原文。需要本地 `timecap_origin7_zfp_emb06_d64_lr-1e4_bs16_s2022-26/zones` 中 10 月 1 日、11 月 15 日起的共 6 份压缩包和校验清单。按历史地区编码和当地地名定位完整段落，文件时刻、报头和当地印刷时钟一致后再延迟 30 分钟。取 12 小时内、当地日期相同且带当晚段落的最近版本。[产品清除时刻](https://www.weather.gov/media/directives/010_pdfs/pd01017002curr.pdf)只约束资料是否仍可供检索，不用来替代预报有效期。
+
+- 在原库、只追加同一晚段落确有改动的版本、追加所有合格版本这三种条件下比较。文字改动可以是气温或风向，不能一概称为降水变化或正式更正。过去一版仅用于核验有无变化，阅读器仍只读新版的一段。没有逐任务特判的搜索、训练或预测逻辑。
+- 第一轮回放同一组三个问题。只对有改动的材料重算训练信用。原有 95 个偏好位置保持样本及目标，能形成新配对时采用新配对，否则保留旧配对。没有变化时复用权重。9B 生成时只能看原先的时点信息。第一次学习可以影响下一轮查什么，下一轮回答不会改动本轮训练。
+- 第二轮仍是已用过的训练段。对所有 107 个时点保存判断与连续引文。仅在预检允许的任务记录训练概率损失。与正式冻结比较的输入和预测隔离。时点按共同日历成块配对，块长 8、4、16，重抽样 20,000 次。
+
+```bash
+run_topic_control wire_editions.py
+run_topic_control edition_replay.py design
+run_topic_control edition_replay.py wire --physical="$card"
+for stage in first second; do
+  run_topic_control edition_replay.py "$stage" prepare
+  run_topic_control edition_replay.py "$stage" judge --physical="$card"
+done
+run_topic_control edition_fit.py pairs
+run_topic_control edition_fit.py fit --physical="$card"
+run_topic_control edition_fit.py generate --physical="$card"
+run_topic_control edition_replay.py rewrites --physical="$card"
+run_topic_control edition_replay.py refit prepare
+run_topic_control edition_replay.py refit judge --physical="$card"
+run_topic_control edition_fit.py verify
+```
+
+补充实验的训练统计模块为 `edition_report.py`。用 `dry` 做模拟检查，再用 `freeze` 绑定 107 个时点、4 个提问策略、3 种资料条件和 3 个训练种子。完成后运行 `report`，以后的检查只用 `verify`。训练得失优先按时点、文档和片段复用原记录。对于此前未读过的材料，仅使用已获资格的训练任务。未通过预检的任务不分配预测奖励。统计中的 `value` 为相对固定常规背景的半布里尔损失减少量，较大更好。确切检验只用于能否给出有逐字支持的回答。所有对照都是训练诊断，不能据此推断外部测试结果。
+
+## 智能体怎样从检索结果中选出值得读的文章
+
+`open_reports.py` 和 `choice_reader.py` 在原问题、更新版资料库及正文预算都不变时，允许智能体决定打开哪条返回结果，或者放弃。自由生成的问题不受固定新闻主题限制。结果由当前时点的实际检索产生。为用单个字母表示选文，最多展示前 25 条的标题、可用时间及资料类型，另有放弃选项。按时点固定种子打乱，隐藏原始名次。正文不会出现在选择提示中。系统只打开最后选中的一篇的一个片段。预测器看不到提问和排序分数。没有产生合法问题的时点也在分母中。
+
+普通自动、未训练首问、原训练首问、按历史版次更新的首问使用相同标题选择规则。第一轮按原先三个探索问题加普通自动检索，同一问题分别查看默认首篇和原始模型选择。预读标题需要多一次 9B 判断，不能称为计算成本相同。此前已经存在[单词元重排](https://arxiv.org/abs/2406.15657)和[下游反馈训练重排器](https://arxiv.org/abs/2604.02091)，本实验检查的是历史预测得失能否帮助时序智能体做出更有用的决定。
+
+```bash
+run_topic_control open_reports.py register
+for stage in first second; do
+  run_topic_control open_reports.py "$stage" --physical="$card"
+  run_topic_control choice_reader.py "$stage" prepare
+  run_topic_control choice_reader.py "$stage" both --physical="$card"
+  run_topic_control choice_reader.py "$stage" check
+done
+```
+
+训练只从第一段取偏好。对同一提问，若智能体选中的结果与原首条不同，比较直接回答概率与引文能否核实。此前通过双重预检的任务改用相对同一基础预测的半布里尔损失减少量。相同动作、平局和重复提示不提供新训练对。对正、负字母共用相同输入状态，只拟合动作的第一个词元。独立训练的选择参数不修改提问或最终阅读器。
+
+```bash
+run_topic_control choice_train.py probe
+run_topic_control choice_train.py plan
+run_topic_control choice_train.py fit --physical="$card"
+run_topic_control choice_train.py check
+for seed in 2022 2024 2026; do
+  run_topic_control open_reports.py second --seed "$seed" --physical="$card"
+done
+run_topic_control choice_reader.py trained prepare
+run_topic_control choice_reader.py trained both --physical="$card"
+run_topic_control choice_reader.py trained check
+```
+
+用 `choice_report.py` 核对训练中的选文价值。先对模拟输入测试，再在读取新预测的训练得失前保存选文和概率。第二轮所有时点按提问者、选择者、种子和样本标识配对，4 种提问分别搭配直接读首篇、原模型选文和训练后选文。旧首篇的 36 行统计必须完全复现。报告会区分没有新资料与预测概率精确不变。后者只在允许使用预测反馈的任务上计算。仅作机制诊断。
+
+```bash
+run_topic_control choice_report.py dry
+run_topic_control choice_report.py freeze
+run_topic_control choice_report.py report
+run_topic_control choice_report.py verify
+```
+
+在 `search_result_choice/metrics.csv` 查看各任务、七项等权和样本合计。配对区间来自 `paired.csv`，`outcomes.csv` 逐例记录原文选择和改变，`mismatch.csv` 核对哪些含预报等词的请求从过去观察转向当期新版。该词表仅用来诊断，不参与提问和训练。
