@@ -8,6 +8,8 @@ PREVIOUS="previous"
 FIRST="first_valid"
 TIMINGS=(CURRENT,PREVIOUS,FIRST)
 REGISTRY=DRIFT/"design.json"
+IDENTITY_PATCH=DRIFT/"document_identity.json"
+TEXT_ONLY_VERSION="ac59a4fda75ad50529c4b3601eb46d89283de735e3c05ebc319759fd1c369154"
 ACCESS_LOG=DRIFT/"reads.json"
 SLATE=(ADD,SUPPORT,SHUFFLE,PRIZE,BASIC,"auto")
 
@@ -39,8 +41,23 @@ def law(create=False):
     if not REGISTRY.exists():
         assert create and not ACCESS_LOG.exists()
         publish(REGISTRY,dict(spec=anchors,utc=utc()))
-    assert read(REGISTRY)["spec"]==anchors
+    original=read(REGISTRY)["spec"]
+    if original!=anchors:
+        # One historical plan stopped before assignment. Retain that receipt and bind this correction
+        # before model calls. No change to search, interventions, reader, or analysis parameters.
+        assert original==dict(anchors,code=TEXT_ONLY_VERSION)
+        identity=dict(prior=sha(REGISTRY),current=anchors["code"],change="Include document identity when "
+                  "deciding that a reader prompt can be reused. Equal body text can have different headers.")
+        if not IDENTITY_PATCH.exists():
+            assert create and not ACCESS_LOG.exists()
+            assert not any((DRIFT/(j+".json")).exists()for j in JOBS)
+            publish(IDENTITY_PATCH,dict(spec=identity,utc=utc()))
+        assert read(IDENTITY_PATCH)["spec"]==identity
     return anchors
+
+
+def different_input(x,y):
+    return (x["uid"],x["checksum"])!=(y["uid"],y["checksum"])
 
 
 def remember(rows):
@@ -64,6 +81,10 @@ def remember(rows):
 
 
 def artificial():
+    fixed=dict(uid="a",checksum="identical body")
+    assert not different_input(fixed,dict(fixed))
+    assert different_input(fixed,dict(fixed,uid="b"))
+    assert different_input(fixed,dict(fixed,checksum="another body"))
     cases=[]
     for i,k in enumerate(("","news one","","news two","news three")):
         cases.append(dict(task="example",i=i,route="actor",query=k,cut=i*5,status="search"if k else "invalid",stage=B))
@@ -129,7 +150,7 @@ def delayed_cases():
                                   from_id=item["from_id"],origin=item["origin"],condition=item["condition"],
                                   amended=rev,new_doc=bool(rec["uid"]and rec["uid"]==calendar(t,B,i)["doc"]),
                                   other_query=item["text"]!=first["query"],other_article=rec["uid"]!=first["uid"],
-                                  other_passage=rec["checksum"]!=first["checksum"]))
+                                  other_body=rec["checksum"]!=first["checksum"],other_passage=different_input(rec,first)))
     assert len(results)==len(samples) and checks>=len(samples)//len(TIMINGS)
     return sorted(results,key=lambda a:(a["task"],a["i"],a["route"],a["condition"])),checks
 
@@ -145,7 +166,8 @@ def include_earlier():
 
 def specs_():
     law()
-    return dict(terms=sha(REGISTRY),cache=sha(ASKED),earlier=sha(ef.PRODUCTION),known=[sha(response_(k))for k in JOBS],
+    return dict(terms=sha(REGISTRY),code=sha(Path(__file__)),amendment=sha(IDENTITY_PATCH)if IDENTITY_PATCH.exists()else "",
+            cache=sha(ASKED),earlier=sha(ef.PRODUCTION),known=[sha(response_(k))for k in JOBS],
             authors=sha(WRITTEN),retriever=sha(V_MARK),evidence=sha(ISSUES),system=digest(SYSTEM))
 
 
@@ -162,6 +184,7 @@ def delayed_plan():
                 assert default["keys"]==x["keys"]
         counts={m:len(v)for m,v in work.items()}
         publish(ACCESS_LOG,dict(spec=spec,records=records,counts=counts,checked=confirmed_,
+             header_only=sum(x["other_article"]and not x["other_body"]for x in records),
              changes=dict(Counter(x["condition"]for x in records if x["other_passage"])),
              utc=utc(),seconds=monotonic()-start))
     v=read(ACCESS_LOG)
