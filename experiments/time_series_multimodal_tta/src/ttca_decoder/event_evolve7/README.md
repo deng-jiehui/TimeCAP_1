@@ -415,3 +415,48 @@ run_topic_control dated_report.py verify
 ```
 
 `dated_questions/preflight.csv` 记录基础预测、平衡准确率与保持边缘分布的置换结果。缺少先验的任务单独标注。`availability.csv` 记录每次提问可用的训练对数、最后一条反馈时间和排除数。`metrics.csv` 和 `paired.csv` 保留训练诊断及配对区间。第一段 107 个时点，第二段 107 个时点。第二段只有原来获准的训练任务保留预测损失诊断，不用于拟合或选优。核验率衡量回答和引文，不能当作预测准确率。
+
+## 同一个预测问题下，哪篇资料有用
+
+原核验将每个搜索者自己的请求交给阅读器。即使两次打开完全相同的原文，也可能因提问目标不同得出不同判断。在提问稳定性检查的 260 组跨策略同文同片段记录中，44 组出现过分歧。为隔离查询文本的影响，第二种核验只给历史、常规背景、统一的预测任务和该次阅读的材料。不同策略得到同一文章同一片段时，核验输入必须逐项相同。
+
+第一训练段重用 73 对原文偏好及两边的原始选文。仅当原先较差的提问在统一问题下得到更高的直接回答概率乘引句核对结果时交换训练方向。相等时保留原顺序。这是在原有训练对上纠正偏好，没有将全部数据重新配对。对照组在每个真实可见历史内按任务交换相同数量的随机训练对。保留不交换组、自动检索与未训练提问。无新实验使用测试答案或旧评估结果挑选训练方向。第二训练段每个新问题最多读一篇。两种核验只用于分析，不改变预测概率。
+
+```bash
+run_topic_control shared_judge.py test
+run_topic_control shared_judge.py design
+run_topic_control shared_fit.py test
+run_topic_control shared_report.py test
+run_topic_control shared_report.py register
+run_topic_control shared_judge.py score --physical="$card"
+run_topic_control shared_judge.py quote --physical="$card"
+run_topic_control shared_judge.py credit
+run_topic_control shared_judge.py verify
+run_topic_control shared_fit.py preflight
+run_topic_control shared_fit.py fit --physical="$card"
+run_topic_control shared_fit.py check
+for mode in target sham; do
+  run_topic_control shared_fit.py "$mode" --physical="$card"
+done
+run_topic_control shared_fit.py verify
+run_topic_control shared_reader.py embed --physical="$card"
+run_topic_control shared_reader.py prepare
+run_topic_control shared_reader.py score --physical="$card"
+run_topic_control shared_reader.py quote --physical="$card"
+run_topic_control shared_reader.py verify
+run_topic_control shared_report.py freeze
+run_topic_control shared_report.py report
+run_topic_control shared_report.py verify
+```
+
+`shared_question/directions.csv` 保存交换方向，`metrics.csv` 和 `paired.csv` 分开汇总统一目标的通过率与各自原查询的通过率。`forecast_*.csv` 只对既有训练许可范围记录概率和类别变化。统一核验仍使用参与反馈的同一冻结 9B，核验得分增加不构成独立的准确性证据。所有比较都是训练期机制检查。
+
+## 无需模型即可核对结果文件
+
+在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
+
+```bash
+python3 "$ex/verify_package.py" --through shared
+```
+
+可选 `--through timing`、`--through ordering` 或 `--through calendar` 分别检查到重新提问、标题换位、按真实日期训练的步骤。其他服务器可用 `--root` 指向本轮归档根目录。清单可发现本地文件缺损和意外改动。
