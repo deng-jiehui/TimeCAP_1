@@ -9,6 +9,31 @@ python3 "$ex/news_entry.py" --source-check
 bash "$parent" "$ex/news_entry.py" --imports
 ```
 
+## 让更新后的历史报道改变提问训练
+
+`wire_editions.py` 使用已有的 [IEM 公告归档](https://mesonet.agron.iastate.edu/nws/text.php) 中 2012 年三个发布机构的分区原文。需要本地 `timecap_origin7_zfp_emb06_d64_lr-1e4_bs16_s2022-26/zones` 中 10 月 1 日、11 月 15 日起的共 6 份压缩包和校验清单。按历史地区编码和当地地名定位完整段落，文件时刻、报头和当地印刷时钟一致后再延迟 30 分钟。取 12 小时内、当地日期相同且带当晚段落的最近版本。[产品清除时刻](https://www.weather.gov/media/directives/010_pdfs/pd01017002curr.pdf)只约束资料是否仍可供检索，不用来替代预报有效期。
+
+- 在原库、只追加同一晚段落确有改动的版本、追加所有合格版本这三种条件下比较。文字改动可以是气温或风向，不能一概称为降水变化或正式更正。过去一版仅用于核验有无变化，阅读器仍只读新版的一段。没有逐任务特判的搜索、训练或预测逻辑。
+- 第一轮回放同一组三个问题。只对有改动的材料重算训练信用。原有 95 个偏好位置保持样本及目标，能形成新配对时采用新配对，否则保留旧配对。没有变化时复用权重。9B 生成时只能看原先的时点信息。第一次学习可以影响下一轮查什么，下一轮回答不会改动本轮训练。
+- 第二轮仍是已用过的训练段。对所有 107 个时点保存判断与连续引文。仅在预检允许的任务记录训练概率损失。与正式冻结比较的输入和预测隔离。时点按共同日历成块配对，块长 8、4、16，重抽样 20,000 次。
+
+```bash
+run_topic_control wire_editions.py
+run_topic_control edition_replay.py design
+run_topic_control edition_replay.py wire --physical="$card"
+for stage in first second; do
+  run_topic_control edition_replay.py "$stage" prepare
+  run_topic_control edition_replay.py "$stage" judge --physical="$card"
+done
+run_topic_control edition_fit.py pairs
+run_topic_control edition_fit.py fit --physical="$card"
+run_topic_control edition_fit.py generate --physical="$card"
+run_topic_control edition_replay.py rewrites --physical="$card"
+run_topic_control edition_replay.py refit prepare
+run_topic_control edition_replay.py refit judge --physical="$card"
+run_topic_control edition_fit.py verify
+```
+
 本次 26 个不同的待纠正问题共影响 29 对。看原文和盲改写各得到 3 条可验证回答，但这 6 条都换了材料。两组实际替换均为 0。第二轮的 642 个位置逐条核对原模型、问题键和答案后复用。不会把未发生的训练更新记作两次独立试验。补充正文按原问题回放时，自主检索可核验回答由 124/321 增至 126/321，自动检索维持 67/107。分子使用样本合计，包含停止与无效输出。这些数值衡量的是问答和原文的一致性。
 
 训练诊断阶段运行 `run_topic_control lesson_audit.py`，以后只运行 `run_topic_control lesson_audit.py --verify`。在 `query_lessons/rates.csv` 核对七任务等权、按样本汇总和逐种子计数。`pairs.csv` 保存配对时间块描述区间，以 8 个时点为主，4 和 16 为敏感性检查。确切检验比较每个种子的成功与失败变化，还列出每个时点三种子多数的汇总。没有对多重比较校正，也没有把重复的自动检索计成三个独立样本。两个训练段都参与过此前研究，只能说明训练机制。
