@@ -587,6 +587,23 @@ run_topic_control credit_correction.py verify
 run_topic_control credit_read.py test
 ```
 
+检索时不强行排除读过的文章。这样可以单独测量训练奖励改变后，提案内容和是否沿用自动查询的决定有没有改善。主统计要求摘录在本方法之前实际读过的片段中没有出现，另报原始核验率。对历史记忆策略只更新原最近邻的反馈符号，所有查询和邻居身份不变。
+
+```bash
+run_topic_control credit_report.py test
+run_topic_control credit_report.py register
+run_topic_control credit_read.py embed --physical="$card"
+run_topic_control credit_read.py lock
+run_topic_control credit_read.py prepare
+run_topic_control credit_read.py score --physical="$card"
+run_topic_control credit_read.py quote --physical="$card"
+run_topic_control credit_read.py verify
+run_topic_control credit_report.py report
+run_topic_control credit_report.py verify
+```
+
+结果在 `shared_question/quotation_history/repeated_credit/`。查看 `history.csv` 的时间分组和对照重合数量、`amendments.csv` 的全部原始和新版反馈、`metrics.csv` 和 `paired.csv` 的真实与随机改动差异、`outcomes.csv` 的阅读和引文记录。只比较已用于训练研究的原有时点，未读取预测结果标签，不能把这些分析当成独立检验。
+
 ## 无需模型即可核对结果文件
 
 在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
