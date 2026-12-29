@@ -349,3 +349,17 @@ run_topic_control fresh_report.py verify
 ```
 
 `fresh_requests/metrics.csv`、`paired.csv` 和 `outcomes.csv` 分别保存各项均值、对应时段配对结果和逐例检索变化。配对分析保留每个时点，按训练种子对齐。原问题的全部汇总必须复现。历史请求对照在训练期内完成，不涉及新增测试集评分。
+
+## 概率改善有没有转化为改判
+
+原文支持不等于预测正确。用 `training_effects.py` 对已保存的训练期概率做补充诊断。只允许此前通过预检的任务使用训练期真实结果。选择器的部分回报在设计该诊断前已经看到，本项仅用于解读行为，不用于选择流程。预设概率最大类，不改分类阈值，三种子逐位置投票。读取结果前核对提问、选文和沿用旧请求三项实验的全部预测文件，相同对照的概率必须逐项相等。缺失、失败和原样保留概率的请求均进入分母。
+
+```bash
+run_topic_control training_effects.py dry
+run_topic_control training_effects.py register
+run_topic_control training_effects.py freeze
+run_topic_control training_effects.py report
+run_topic_control training_effects.py verify
+```
+
+`fresh_requests/prediction_diagnostics/` 保存全部 27 组指标、三种子、77 项配对时间块区间和多数票变化。主块长 8，另列 4 与 16。每项使用相同日历上的 20,000 次配对重抽样，宏 F1 另附同组校正区间。训练任务样本很少，不能将其结果替代全任务比较，也不用于调参。
