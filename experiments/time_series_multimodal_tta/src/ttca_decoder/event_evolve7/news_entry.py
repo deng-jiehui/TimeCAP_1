@@ -49,7 +49,7 @@ def main(args):
     if args==["--imports"]:
         if os.environ.get("CUDA_VISIBLE_DEVICES")!="":raise SystemExit("Use the CPU launcher")
         import topic_compare,question_audit,news_tables,preference_transfer,evolution_audit,search_attribution
-        import backfill_read,lesson_fit
+        import backfill_read,lesson_fit,lesson_audit
         print("Imports verified.",len(news_tables.names("later")),"primary and",len(topic_compare.NEW),"extra arms.")
         return
     if not args:raise SystemExit("Choose --source-check, --imports or a local program.")

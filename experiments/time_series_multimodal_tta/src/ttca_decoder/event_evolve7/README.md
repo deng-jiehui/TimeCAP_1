@@ -9,6 +9,8 @@ python3 "$ex/news_entry.py" --source-check
 bash "$parent" "$ex/news_entry.py" --imports
 ```
 
+训练诊断阶段运行 `run_topic_control lesson_audit.py`，以后只运行 `run_topic_control lesson_audit.py --verify`。在 `query_lessons/rates.csv` 核对七任务等权、按样本汇总和逐种子计数。`pairs.csv` 保存配对时间块描述区间，以 8 个时点为主，4 和 16 为敏感性检查。确切检验比较每个种子的成功与失败变化，还列出每个时点三种子多数的汇总。没有对多重比较校正，也没有把重复的自动检索计成三个独立样本。两个训练段都参与过此前研究，只能说明训练机制。
+
 版本库保留算法、启动器、依赖和任务配置。训练归档、模型、正文、向量、逐例预测和答案均未随代码上传。历史索引位于 `experiments/time_series_multimodal_tta/runs_timecap_ttca/timecap_event_search7_qwen35_9b_h64_b2_tok48_s2022-26` 下，完整导入需 `preflight.csv` 和 `value/<任务>.json` 七份划分元数据。运行入口在旧版实现目录缺失时会使用本分支中同版本的三个源文件。不会自动下载模型或改写已有训练文件。历史复现还依赖已冻结的常规背景、各轮先验预测、按日期保存的资料和本地 9B，只有源码时不能生成原始分数。
 
 实验相对路径包括 `preference_design.json`、`base/complete.json`、`base/preflight.csv`、`news/directory.csv` 与 `news/coverage_confirmed.csv`。
