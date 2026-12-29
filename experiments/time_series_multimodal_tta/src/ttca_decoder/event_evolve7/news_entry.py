@@ -14,7 +14,7 @@ HARDWARE={"news_vectors.py","news_writer.py","news_proof.py","news_reader.py","r
           "retrieval_infer.py","priority_news.py","preference_transfer.py","topic_factor.py","topic_read.py",
           "backfill_rank.py","backfill_read.py","learn_reask.py","reask_replay.py","lesson_fit.py",
           "edition_replay.py","edition_fit.py","open_reports.py","choice_reader.py","choice_train.py","choice_position.py",
-          "question_stability.py","stable_reader.py","fresh_queries.py","dated_fit.py","dated_reader.py"}
+          "question_stability.py","stable_reader.py","fresh_queries.py","dated_fit.py","dated_reader.py","position_read.py"}
 
 
 def source_check():
@@ -54,7 +54,7 @@ def main(args):
         import backfill_read,lesson_fit,lesson_audit,edition_fit,edition_report,body_value
         import open_reports,choice_reader,choice_train,choice_report,choice_position
         import question_stability,stable_reader,stable_report,fresh_queries,fresh_report,training_effects
-        import dated_plan,dated_fit,dated_reader,dated_report
+        import dated_plan,dated_fit,dated_reader,dated_report,position_read,position_report
         print("Imports verified.",len(news_tables.names("later")),"primary and",len(topic_compare.NEW),"extra arms.")
         return
     if not args:raise SystemExit("Choose --source-check, --imports or a local program.")

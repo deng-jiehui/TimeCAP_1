@@ -2,6 +2,7 @@
 from dated_reader import *
 import stable_report as prior
 import edition_report as er
+import position_report as shift
 from scores import correct_test
 
 FROZEN_ON=CALRUN/"fixed.json"
@@ -13,7 +14,7 @@ DIMENSIONS=("accepted","agrees","quoted","fallback","malformed","stopped","unmat
 
 def protocol_():
     return dict(calendar=sha(CALENDAR),eligibility=sha(PRE),rule=sha(CHRON),program=sha(Path(__file__)),
-        fitting=sha(WEIGHTSET),writing=sha(MADE),rows=sha(READSET),original=sha(prior.BASELINE),
+        fitting=sha(WEIGHTSET),writing=sha(MADE),rows=sha(READSET),original=sha(prior.BASELINE),permuted=sha(shift.CLOSE),
         original_log=sha(prior.SIGNED),readers=[sha(replies_(j))for j in JOBS],arms=list(METHODS),
         blocks=list(er.LENGTHS),seeds=list(SEEDS),draws=er.DRAWS,return_diagnostic=registered()["use_labels"],
         description="All training positions and all assigned seeds, including failures. Train on timely document "
@@ -91,6 +92,7 @@ def retrospective():
     cache={}
     def identity(q):return q["id"],int(q["seed"]),q["article"],q["passage"]
     for path,receipt in ((lag.DRIFT/"outcomes.csv",repeated.CHECKED),
+                       (shift.RESP/"outcomes.csv",shift.CLOSE),
                        (RETAIN/"assignments.csv",prior.SIGNED),(SEARCH/"outcomes.csv",prior.cr.CLOSED)):
         assert sha(path)==read(receipt)["files"][path.stem]
         with path.open()as f:

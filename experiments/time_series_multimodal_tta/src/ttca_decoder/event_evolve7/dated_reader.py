@@ -2,6 +2,7 @@
 from dated_fit import *
 import stable_reader as sr
 import fresh_queries as lag
+import position_read as shifted
 
 DIR_DB=CAL_CACHE/"index"
 FILE_DB=DIR_DB/"vectors.sqlite"
@@ -89,7 +90,7 @@ def assign_timed():
 @contextmanager
 def reuse():
     # Prediction prompts and cited replies only. Previous utilities and scoring files are never model inputs.
-    old=lag.final_bank()
+    old=shifted.final_shifted()
     def cache(mode):
         assert mode==DYNAMIC
         return old
@@ -100,6 +101,7 @@ def binding_dated():
     return dict(model=REVISION,source=sha(MADE),vector=sha(VECTOR_MARK),archive=sha(ISSUES),input=sha(CHRON),
              documents=sha(SOURCE_DB),reader=sha(HERE/"stable_reader.py"),code=sha(Path(__file__)),
              credits=[sha(lag.output_(op))for op in JOBS],prompts=sha(lag.ACCESS_LOG),seed=SEED,
+             permuted=[sha(shifted.rotated_file(op))for op in JOBS],menus=sha(shifted.WORK),
              max_tokens=LIMIT,temperature=0,top_p=1,system=digest(SYSTEM))
 
 
