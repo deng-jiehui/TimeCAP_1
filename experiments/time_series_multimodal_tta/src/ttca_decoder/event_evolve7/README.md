@@ -1,0 +1,115 @@
+# 训练智能体决定该查什么新闻
+
+[提问训练登记](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/preference_design.json) · [数据范围](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/base/complete.json) · [预测器检查](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/base/preflight.csv) · [材料来源](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/news/directory.csv) · [后续时点的可用资料](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/news/coverage_confirmed.csv)
+
+## 学的是什么
+
+同一个历史状态可以有几个值得查的问题。智能体输出自己写的主题和搜索词，按当前时点的可用材料执行。生成模型在更早的已知结果中学习，正式比较时不能看到本次检索的预测得失。没有按数据集指定固定查询动作。常规背景的两项输入、检索器、阅读器、预测模型和已有权重固定。跨任务共享一组提问参数，地点、数据格式与可用时钟在资料接入时核对。
+
+1. `news_setup.py` 从旧方案纯拟合位置建立顺序实验。以原训练期早期支持与原策略拟合位置为界。每项取原策略早期拟合长度 n，保留 3n 个早期训练位置、n 个开发位置和 n 个后续位置。训练位置按同样长度分成历史支持、第一轮、第二轮。前四段各移除最后一个位置，另有更大的自然空档。最早的更短前缀只提供历史。训练与开发之间不做交叉折叠。此前的评估结果、原论文测试答案不进入本轮反馈。
+2. `news_download.py`、`news_editions.py` 与 `news_health.py` 从公开资料获取出版物，`news_corpus.py` 将已知机构通报、记者报道、气象记录与实测值放入同一时间索引。没有在当前网页上检索历史问题。完整正文保存在研究缓存，按原文连续 384 个词元、重叠 48 个词元建立索引。下载失败、修订时间太晚和没有可靠版本的资料均有记录。`news_print.py` 用 CDC 原刊与独立索引同时确认刊发日，印刷文件的生成和修改不得晚于刊发日。确认版本另存。该补充仅涉及后续日期。
+3. `news_writer.py` 给 9B 相同的历史摘要、常规输入名称、可用时钟及近期标题。有可用先验时也展示当前概率。输出主题、分隔符和自由搜索词，或停止。探索期首问后继续提出其他可能影响判断的主题，后续两个问题可以看到此前提出的方向。三个问题均在打开材料和揭示结果前提出。
+4. `news_vectors.py` 和 `news_proof.py` 使用本地 Qwen3-Embedding-0.6B，复用上游完全相同的向量。`news_rank.py` 为问题计算语义相似度、正文词项匹配及时间新近性。实际返回一条材料和一个片段。整条记录的描述和最佳正文片段各占语义项一半，词项和衰减沿用 0.2 与 0.04。使用同一查询挑选原文片段，送入阅读器的正文最多 1,700 个字符。普通自动使用预测问题与摘要。
+5. `news_reader.py` 分开读取研究问题是否得到回答和新闻对预测的影响。预测器只接收历史、先验和选出的证据，不能靠搜索词直接改判。检查器还会尝试摘录原话。要求至少 4 个空格分隔的词可在正文同一连续片段中找到。逐字一致是可追溯性检查，不能保证逻辑上确实回答。正文判断和摘录仍由同一 9B 作出。
+6. `retrieval_credit.py` 为同一时点、不同实际命中构造较好与较差的完整查询对。相同文档或相同内容不参与配对。原文支持分数等于逐字成功标记乘模型判断直接回答的概率。预测反馈只来自在既有及当前独立开发检查中通过的任务，等于三个先验训练种子的平均布里尔损失减少量。若所有可比方向都造成损害，可以把放弃与最差方向配对。预测损失和原文支持各自形成偏好，不相互代替。
+7. `query_lora.py` 和 `retrieval_train.py` 对完整的主题、搜索词及终止符计算逐词平均对数概率。训练只对最后一个前馈层的下投影叠加秩 8 的低秩更新，在残差相加后、最终归一化前施加，缓存冻结的投影输入和残差。对候选 q 记 δ(q) 为当前参数与原 9B 的平均对数概率差。目标为 `−log σ(2[δ(较好)−δ(较差)]) − 0.1 log p(较好)`，后一项同样取逐词平均。用 AdamW，学习率 0.0002，批大小 2，训练 3 遍，梯度上限 1。固定训练种子 2022、2024、2026，解码种子 2026，温度 0，top_p 为 1，最大输出 48 个词元。查询更新在生成时启用，读取器没有这个更新。保存每个种子的末次权重与校验值。
+8. `retrieval_infer.py` 从第一轮按预测得失更新过的 9B 产生下一轮新问题。持续探索用此问题与两个原有备选比较，离线对照用原模型的首问与相同两个备选比较。两组均使用第一轮同一组参数初始化。原文支持、只将一半得失偏好方向翻转的干预及对应的正常得失对照保留，评估时都只需一个搜索请求。训练期的多次阅读需要额外算力。不同组有效偏好数可以不同。
+
+## 选题、措辞和训练反馈
+
+- `preference_transfer.py` 在第二轮未更新提问权重的条件下，用第一轮的三个检查点和原始 9B 对**同一批第二轮旧策略问题对**做似然诊断。实现复用第二轮训练时缓存的最后一层输入。只读取第一轮更新参数。排序改变和绝对排序正确分开报告，完整提问与主题前缀也分开。候选来自既有的三次探索，属于训练期诊断，不能替代后续时点的实际检索。
+- `priority_news.py` 只改第二轮训练时如何处理反馈冲突。对原文支持较好的一条，如果三个种子的布里尔损失改善量都严格小于同一对的另一条，交换这一对的偏好方向。第一轮检查点、第二轮探索、配对条目、遍数和随机次序都相同。其余任务没有被允许用结果改变偏好。
+- `topic_factor.py` 将生成拆在第一个竖线后。复用该时点原始模型或训练模型已经生成的前缀，其余词由另一模型在此条件下续写。相同前缀直接用已有结果。没有分隔符时，包括停止和错误，沿用前缀模型的原始输出。模型不能获得另一条搜索结果。前缀和续写合计最多 48 词元。前缀按保存的字符串重新分词，分界处可能与一次性解码有微小差别。选题会自然改变后续搜索词，解释为改变选题策略的总效应。
+- `topic_read.py` 为上述三个附加方案各分配一次检索。只执行新出现的预测提示。同主方案一样，预测器看不到检索词，也不以摘录通过为前提。已完成的相同提示逐条复用。主实验的摘录和回答判别用于另行登记的诊断组。
+- `topic_compare.py` 只在同一次开封原训练期区间时读入答案。主实验五个参照方案与补充方案共用同一批配对时间块和原有统计。附加的四个条件对照、一个训练对照另成五项比较，报告分别校正的区间。三项因子统计是等权任务 F1 的配对差。主效应分别平均另一因子两种状态下的差，交互是整组减去仅主题、仅措辞，再加未训练组。这些都不能当作另一批样本的重复验证。
+
+## 数据边界
+
+七项任务在各自日历内先后划分。原有训练记录的日期范围不同，跨任务共享权重没有全局单一日历截止日。后续段的背景直接复用前人已拟合的较强预测器，不能将这里的结果视作跨领域实时上线测试。新研究没有打开任何原论文测试标签。早期、后续数据都出自曾使用过的训练位置。开发期预检和历史资格同时通过的只有纽约降雨，后者的真实预测效果才可指导提问偏好。其余任务在没有结果监督的前提下提供查证信号，预测表现只作负对照。健康两个任务在后段仅有 3 和 4 个时点。
+
+## 复现与核验
+
+依赖沿用 [环境文件](requirements.txt) 和项目本地 9B、嵌入模型以及历史资料缓存。主输出位于[实验目录](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/)。在项目根目录执行。完成后只需以下只读核验，无需重新评分。
+
+```bash
+ex="$PWD/experiments/time_series_multimodal_tta/src/ttca_decoder/event_evolve7"
+parent="$ex/../event_delta7/run.sh"
+bash "$ex/run.sh" retrieval_result.py verify
+bash "$parent" "$ex/topic_compare.py" verify
+bash "$parent" "$ex/preference_transfer.py" verify
+```
+
+以下为本次从空输出开始的顺序记录，仅供复现实验。不要在已有封存目录执行数据生成或评分。历史下载受页面版本、权限及限流影响，应保留带校验的原始抓取缓存。每个 GPU 步骤开始前检查 `nvidia-smi` 的型号、占用和进程。示例只使用空闲物理 1 号 3090，由启动器映射到逻辑 3。物理 0 号 3090 对应逻辑 2。没有空闲 3090 就暂停，绝不切换到 4090。推理批次按提示长度分组，最多 4，训练批次为 2。以下代码使用上面定义的路径。
+
+```bash
+set -euo pipefail
+run_news_method() { bash "$ex/run.sh" "$@"; }
+run_topic_control() { bash "$parent" "$ex/$1" "${@:2}"; }
+card=1
+run_news_method news_setup.py
+run_news_method passage_audit.py
+run_news_method news_download.py
+run_news_method news_editions.py
+run_news_method news_health.py
+run_news_method news_corpus.py
+run_news_method news_print.py
+run_news_method news_vectors.py archive --physical="$card"
+run_news_method news_proof.py --physical="$card"
+run_news_method news_rank.py
+for phase in first second; do
+  run_news_method news_writer.py "$phase" --physical="$card"
+done
+run_news_method retrieval_train.py design
+for phase in first second; do
+  if [[ "$phase" == second ]]; then
+    run_news_method retrieval_infer.py second impact --physical="$card"
+    run_news_method retrieval_infer.py second assemble
+    run_topic_control priority_news.py pre
+    run_topic_control preference_transfer.py design
+  fi
+  run_news_method news_vectors.py "$phase" --physical="$card"
+  run_news_method news_reader.py "$phase" prepare
+  run_news_method news_reader.py "$phase" score --physical="$card"
+  run_news_method news_reader.py "$phase" quote --physical="$card"
+  run_news_method news_reader.py "$phase" check
+  run_news_method retrieval_credit.py "$phase"
+  run_news_method retrieval_train.py "$phase" --physical="$card"
+done
+run_topic_control evolution_audit.py
+run_news_method retrieval_result.py dry
+run_topic_control topic_preflight.py
+run_topic_control topic_compare.py dry
+run_news_method retrieval_result.py lock
+run_topic_control topic_factor.py design
+run_topic_control priority_news.py fit --physical="$card"
+run_topic_control preference_transfer.py probe --physical="$card"
+for phase in practice later; do
+  run_news_method retrieval_infer.py "$phase" base --physical="$card"
+  run_news_method retrieval_infer.py "$phase" impact --physical="$card"
+  if [[ "$phase" == later ]]; then
+    for policy in support placebo offline; do
+      run_news_method retrieval_infer.py later "$policy" --physical="$card"
+    done
+  fi
+  run_news_method retrieval_infer.py "$phase" assemble
+  run_news_method news_vectors.py "$phase" --physical="$card"
+  run_news_method news_reader.py "$phase" prepare
+  run_news_method news_reader.py "$phase" score --physical="$card"
+  run_news_method news_reader.py "$phase" quote --physical="$card"
+  run_news_method news_reader.py "$phase" check
+done
+run_topic_control priority_news.py generate --physical="$card"
+run_topic_control topic_factor.py topic --physical="$card"
+run_topic_control topic_factor.py terms --physical="$card"
+run_topic_control topic_read.py vectors --physical="$card"
+run_topic_control topic_read.py prepare
+run_topic_control topic_read.py preview
+run_topic_control topic_read.py forecast --physical="$card"
+run_news_method retrieval_result.py freeze
+run_topic_control topic_read.py freeze
+run_news_method retrieval_result.py simulate
+run_topic_control topic_compare.py simulate
+run_topic_control topic_compare.py assess
+```
+
+仅最后一行进行一次联合评分。阶段文件和问题缓存按哈希核对。若运行中断，先核对完成标记和已有日志，复用已写入的批次。不要删除已签名的登记或评分文件。

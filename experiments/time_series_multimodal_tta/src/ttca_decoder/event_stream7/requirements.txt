@@ -1,0 +1,2 @@
+-r ../event_free7/requirements.txt
+Pillow==10.4.0

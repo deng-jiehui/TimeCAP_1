@@ -1,0 +1,1 @@
+-r ../event_release7/requirements.txt

@@ -1,0 +1,1 @@
+-r ../event_stream7/requirements.txt
