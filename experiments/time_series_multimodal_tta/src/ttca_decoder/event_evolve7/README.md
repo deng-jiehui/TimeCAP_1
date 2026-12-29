@@ -153,3 +153,25 @@ run_topic_control backfill_read.py verify
 ```
 
 在 `training_backfill/by_question.csv` 查看每种提问方式前后能直接回答且有逐字引文的数量，分母含停止与失败。在 `training_backfill/diagnostic.json` 查看各任务及偏好对的变化。该诊断不能用于推断预测 F1。
+
+## 训练时纠正碰巧搜对的提问
+
+第一轮反馈中的一部分问题虽然赢了同一时点的比较，搜回的材料却未必回答了它。用 `learn_reask.py` 固定全部 95 对监督、负例、训练种子与目标，仅尝试替换缺乏直接原文支持的较好问题。停止样本不改。两个训练对照都看到旧问题和当时的状态，一组额外看到当时已经发布的原文。改写时不展示结果标签。
+
+改写必须用原排序自己找回同一文档的同一片段，有直接回答及可逐字核实的引文，原文支持分数严格提高，不能增加数字或与负例相同。否则原样保留。后续拟合复用旧特征，只计算新提问的特征，无变化的训练组直接复用原权重及生成。第二轮 107 个训练时点推理时不提供改写材料。比较全部分配的可核验回答率，不拿它代替预测准确率。只用原库，有独立的向量副本。该诊断与补充正文互相隔离。
+
+```bash
+run_topic_control learn_reask.py design
+run_topic_control learn_reask.py drafts --physical="$card"
+run_topic_control reask_replay.py first vectors --physical="$card"
+run_topic_control reask_replay.py first assign
+run_topic_control reask_replay.py first judge --physical="$card"
+run_topic_control reask_replay.py first pairs
+run_topic_control lesson_fit.py plan
+run_topic_control lesson_fit.py fit --physical="$card"
+run_topic_control lesson_fit.py generate --physical="$card"
+run_topic_control reask_replay.py second vectors --physical="$card"
+run_topic_control reask_replay.py second assign
+run_topic_control reask_replay.py second judge --physical="$card"
+run_topic_control lesson_fit.py verify
+```

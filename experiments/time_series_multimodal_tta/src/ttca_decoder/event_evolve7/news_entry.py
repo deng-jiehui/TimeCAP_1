@@ -12,7 +12,7 @@ SOURCE=DATA/"timecap_event_search7_qwen35_9b_h64_b2_tok48_s2022-26"
 LOCAL={"common.py":"event_small7","additions.py":"event_search7","batch_decision.py":"event_search7"}
 HARDWARE={"news_vectors.py","news_writer.py","news_proof.py","news_reader.py","retrieval_train.py",
           "retrieval_infer.py","priority_news.py","preference_transfer.py","topic_factor.py","topic_read.py",
-          "backfill_rank.py","backfill_read.py"}
+          "backfill_rank.py","backfill_read.py","learn_reask.py","reask_replay.py","lesson_fit.py"}
 
 
 def source_check():
@@ -49,7 +49,7 @@ def main(args):
     if args==["--imports"]:
         if os.environ.get("CUDA_VISIBLE_DEVICES")!="":raise SystemExit("Use the CPU launcher")
         import topic_compare,question_audit,news_tables,preference_transfer,evolution_audit,search_attribution
-        import backfill_read
+        import backfill_read,lesson_fit
         print("Imports verified.",len(news_tables.names("later")),"primary and",len(topic_compare.NEW),"extra arms.")
         return
     if not args:raise SystemExit("Choose --source-check, --imports or a local program.")
