@@ -279,3 +279,20 @@ run_topic_control choice_report.py verify
 ```
 
 在 `search_result_choice/metrics.csv` 查看各任务、七项等权和样本合计。配对区间来自 `paired.csv`，`outcomes.csv` 逐例记录原文选择和改变，`mismatch.csv` 核对哪些含预报等词的请求从过去观察转向当期新版。该词表仅用来诊断，不参与提问和训练。
+
+### 只改变候选的显示顺序
+
+`choice_position.py` 只处理第二训练段。把每个非空列表向左平移一半，奇数时向下取整，连跳过也换位置。每个候选仍有一样的可见字段。先按资料标识对齐前后选择，再分别检查是否选同一条、同一显示文本和同一字母。报告每种提问策略在两个选文模型下的一致率差值，三个训练种子按同一时点配对。没有检索请求的分配单列，不当成自动一致。两次都跳过算作相同决定。此步骤不读取预测答案，也不改动问题和正文缓存。
+
+```bash
+run_topic_control choice_position.py dry
+run_topic_control choice_position.py register
+run_topic_control choice_position.py shift --physical="$card"
+for seed in 2022 2024 2026; do
+  run_topic_control choice_position.py shift --seed "$seed" --physical="$card"
+done
+run_topic_control choice_position.py report
+run_topic_control choice_position.py verify
+```
+
+`search_result_choice/position/positions.csv` 保留每次分配，`paired.csv` 用同一日历时间块重抽样给出一致性变化的描述区间。
