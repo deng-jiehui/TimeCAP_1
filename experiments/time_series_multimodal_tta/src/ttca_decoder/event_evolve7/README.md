@@ -134,3 +134,22 @@ run_topic_control news_tables.py
 ```
 
 仅 `topic_compare.py assess` 进行一次联合评分。最后两行只读取已保存的结果，输出逐种子差异解释和 `ablation.md`。阶段文件和问题缓存按哈希核对。若运行中断，先核对完成标记和已有日志，复用已写入的批次。不要删除已签名的登记或评分文件。
+
+## 补充原文能否改变训练信号
+
+这是单独的第二轮训练诊断。问题来自 9B 在该轮实际生成的记录，资料由研究者核实发布日期和版本。新增候选包括对外贸易、就业、贸易壁垒原文与历史周报，保守可用时点取公布日期和文档日期中较晚的一天，再加 36 小时。周报沿用已有发布时间核验。先从同一份向量库复制私有索引，复算旧库检索，核对全部 749 次分配的文档与片段不变，再加入可见材料。每次最多返回一篇。候选集合变化也可能使旧文档之间的顺序改变，所以另列实际切换数与新增文档命中数。
+
+私有索引仅在主库写入结束、第二轮阅读与额外查询向量都已完成后创建。使用同一 9B 在原缓存以外补算回答判断和引文。只按正文可核验性重新配对，不读结果标签，不替换主实验资料或模型。以下命令沿用前文路径和用卡检查。
+
+```bash
+run_topic_control news_backfill.py
+run_topic_control backfill_corpus.py
+run_topic_control backfill_rank.py vectors --physical="$card"
+run_topic_control backfill_rank.py prepare
+run_topic_control backfill_read.py plan
+run_topic_control backfill_read.py run --physical="$card"
+run_topic_control backfill_read.py audit
+run_topic_control backfill_read.py verify
+```
+
+在 `training_backfill/by_question.csv` 查看每种提问方式前后能直接回答且有逐字引文的数量，分母含停止与失败。在 `training_backfill/diagnostic.json` 查看各任务及偏好对的变化。该诊断不能用于推断预测 F1。
