@@ -9,6 +9,8 @@ python3 "$ex/news_entry.py" --source-check
 bash "$parent" "$ex/news_entry.py" --imports
 ```
 
+补充实验的训练统计模块为 `edition_report.py`。用 `dry` 做模拟检查，再用 `freeze` 绑定 107 个时点、4 个提问策略、3 种资料条件和 3 个训练种子。完成后运行 `report`，以后的检查只用 `verify`。训练得失优先按时点、文档和片段复用原记录。对于此前未读过的材料，仅使用已获资格的训练任务。未通过预检的任务不分配预测奖励。统计中的 `value` 为相对固定常规背景的半布里尔损失减少量，较大更好。确切检验只用于能否给出有逐字支持的回答。所有对照都是训练诊断，不能据此推断外部测试结果。
+
 ## 让更新后的历史报道改变提问训练
 
 `wire_editions.py` 使用已有的 [IEM 公告归档](https://mesonet.agron.iastate.edu/nws/text.php) 中 2012 年三个发布机构的分区原文。需要本地 `timecap_origin7_zfp_emb06_d64_lr-1e4_bs16_s2022-26/zones` 中 10 月 1 日、11 月 15 日起的共 6 份压缩包和校验清单。按历史地区编码和当地地名定位完整段落，文件时刻、报头和当地印刷时钟一致后再延迟 30 分钟。取 12 小时内、当地日期相同且带当晚段落的最近版本。[产品清除时刻](https://www.weather.gov/media/directives/010_pdfs/pd01017002curr.pdf)只约束资料是否仍可供检索，不用来替代预报有效期。
