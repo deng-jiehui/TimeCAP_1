@@ -1,6 +1,17 @@
 # 训练智能体决定该查什么新闻
 
-[提问训练登记](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/preference_design.json) · [数据范围](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/base/complete.json) · [预测器检查](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/base/preflight.csv) · [材料来源](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/news/directory.csv) · [后续时点的可用资料](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/news/coverage_confirmed.csv)
+从项目根目录运行以下检查。源码检查只依赖 Python 标准库。完整导入需要项目运行环境和已有训练索引。
+
+```bash
+ex="$PWD/experiments/time_series_multimodal_tta/src/ttca_decoder/event_evolve7"
+parent="$ex/../event_delta7/run.sh"
+python3 "$ex/news_entry.py" --source-check
+bash "$parent" "$ex/news_entry.py" --imports
+```
+
+版本库保留算法、启动器、依赖和任务配置。训练归档、模型、正文、向量、逐例预测和答案均未随代码上传。历史索引位于 `experiments/time_series_multimodal_tta/runs_timecap_ttca/timecap_event_search7_qwen35_9b_h64_b2_tok48_s2022-26` 下，完整导入需 `preflight.csv` 和 `value/<任务>.json` 七份划分元数据。运行入口在旧版实现目录缺失时会使用本分支中同版本的三个源文件。不会自动下载模型或改写已有训练文件。历史复现还依赖已冻结的常规背景、各轮先验预测、按日期保存的资料和本地 9B，只有源码时不能生成原始分数。
+
+实验相对路径包括 `preference_design.json`、`base/complete.json`、`base/preflight.csv`、`news/directory.csv` 与 `news/coverage_confirmed.csv`。
 
 ## 学的是什么
 
@@ -21,7 +32,7 @@
 - `priority_news.py` 只改第二轮训练时如何处理反馈冲突。对原文支持较好的一条，如果三个种子的布里尔损失改善量都严格小于同一对的另一条，交换这一对的偏好方向。第一轮检查点、第二轮探索、配对条目、遍数和随机次序都相同。其余任务没有被允许用结果改变偏好。
 - `topic_factor.py` 将生成拆在第一个竖线后。复用该时点原始模型或训练模型已经生成的前缀，其余词由另一模型在此条件下续写。相同前缀直接用已有结果。没有分隔符时，包括停止和错误，沿用前缀模型的原始输出。模型不能获得另一条搜索结果。前缀和续写合计最多 48 词元。前缀按保存的字符串重新分词，分界处可能与一次性解码有微小差别。选题会自然改变后续搜索词，解释为改变选题策略的总效应。
 - `topic_read.py` 为上述三个附加方案各分配一次检索。只执行新出现的预测提示。同主方案一样，预测器看不到检索词，也不以摘录通过为前提。已完成的相同提示逐条复用。主实验的摘录和回答判别用于另行登记的诊断组。
-- `topic_compare.py` 只在同一次开封原训练期区间时读入答案。主实验五个参照方案与补充方案共用同一批配对时间块和原有统计。附加的四个条件对照、一个训练对照另成五项比较，报告分别校正的区间。三项因子统计是等权任务 F1 的配对差。主效应分别平均另一因子两种状态下的差，交互是整组减去仅主题、仅措辞，再加未训练组。这些都不能当作另一批样本的重复验证。
+- `topic_compare.py` 只在同一次读取原训练期指定位置时读入答案。主实验五个参照方案与补充方案共用同一批配对时间块和原有统计。附加的四个条件对照、一个训练对照另成五项比较，报告分别校正的区间。三项因子统计是等权任务 F1 的配对差。主效应分别平均另一因子两种状态下的差，交互是整组减去仅主题、仅措辞，再加未训练组。这些都不能当作另一批样本的重复验证。
 
 ## 数据边界
 
@@ -29,22 +40,22 @@
 
 ## 复现与核验
 
-依赖沿用 [环境文件](requirements.txt) 和项目本地 9B、嵌入模型以及历史资料缓存。主输出位于[实验目录](../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/)。在项目根目录执行。完成后只需以下只读核验，无需重新评分。
+依赖沿用 [环境文件](requirements.txt) 和项目本地 9B、嵌入模型以及历史资料缓存。主输出位于`experiments/time_series_multimodal_tta/runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26`。在项目根目录执行。完成后只需以下只读核验，无需重新评分。
 
 ```bash
 ex="$PWD/experiments/time_series_multimodal_tta/src/ttca_decoder/event_evolve7"
 parent="$ex/../event_delta7/run.sh"
-bash "$ex/run.sh" retrieval_result.py verify
-bash "$parent" "$ex/topic_compare.py" verify
-bash "$parent" "$ex/preference_transfer.py" verify
+bash "$parent" "$ex/news_entry.py" retrieval_result.py verify
+bash "$parent" "$ex/news_entry.py" topic_compare.py verify
+bash "$parent" "$ex/news_entry.py" preference_transfer.py verify
 ```
 
 以下为本次从空输出开始的顺序记录，仅供复现实验。不要在已有封存目录执行数据生成或评分。历史下载受页面版本、权限及限流影响，应保留带校验的原始抓取缓存。每个 GPU 步骤开始前检查 `nvidia-smi` 的型号、占用和进程。示例只使用空闲物理 1 号 3090，由启动器映射到逻辑 3。物理 0 号 3090 对应逻辑 2。没有空闲 3090 就暂停，绝不切换到 4090。推理批次按提示长度分组，最多 4，训练批次为 2。以下代码使用上面定义的路径。
 
 ```bash
 set -euo pipefail
-run_news_method() { bash "$ex/run.sh" "$@"; }
-run_topic_control() { bash "$parent" "$ex/$1" "${@:2}"; }
+run_news_method() { bash "$parent" "$ex/news_entry.py" "$@"; }
+run_topic_control() { bash "$parent" "$ex/news_entry.py" "$@"; }
 card=1
 run_news_method news_setup.py
 run_news_method passage_audit.py
@@ -110,6 +121,8 @@ run_topic_control topic_read.py freeze
 run_news_method retrieval_result.py simulate
 run_topic_control topic_compare.py simulate
 run_topic_control topic_compare.py assess
+run_topic_control search_attribution.py
+run_topic_control news_tables.py
 ```
 
-仅最后一行进行一次联合评分。阶段文件和问题缓存按哈希核对。若运行中断，先核对完成标记和已有日志，复用已写入的批次。不要删除已签名的登记或评分文件。
+仅 `topic_compare.py assess` 进行一次联合评分。最后两行只读取已保存的结果，输出逐种子差异解释和 `ablation.md`。阶段文件和问题缓存按哈希核对。若运行中断，先核对完成标记和已有日志，复用已写入的批次。不要删除已签名的登记或评分文件。
