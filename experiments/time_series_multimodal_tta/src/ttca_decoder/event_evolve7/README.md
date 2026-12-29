@@ -363,3 +363,55 @@ run_topic_control training_effects.py verify
 ```
 
 `fresh_requests/prediction_diagnostics/` 保存全部 27 组指标、三种子、77 项配对时间块区间和多数票变化。主块长 8，另列 4 与 16。每项使用相同日历上的 20,000 次配对重抽样，宏 F1 另附同组校正区间。训练任务样本很少，不能将其结果替代全任务比较，也不用于调参。
+
+## 标题排序变化怎样传到预测
+
+`position_read.py` 在题目与材料都固定时，读取循环换位后选中的报道。保留原顺序、换位后及两次选择一致才采纳的三个条件。两次结果不一致时，第三个条件退回检索第一条。两次均放弃时仍放弃。没有合法请求时都不读。该对照需要多判断一次标题，正文仍最多一篇。它只对这两种排列对称，不能推断对任意排序都稳定。
+
+先完成标题排序检查、提问稳定性和当期与历史请求的读取。可在历史请求刚登记完阅读清单时先做 `design`，等待所有原有阅读结束再执行 `prepare`。已有请求根据完整阅读提示去重，区分标题、发布时间或其他元数据不同但正文相同的材料。
+
+```bash
+run_topic_control position_read.py design
+run_topic_control position_read.py prepare
+run_topic_control position_read.py score --physical="$card"
+run_topic_control position_read.py quote --physical="$card"
+run_topic_control position_read.py verify
+run_topic_control position_report.py dry
+run_topic_control position_report.py freeze
+run_topic_control position_report.py report
+run_topic_control position_report.py verify
+```
+
+`search_result_choice/position/reading/` 记录所有分配与原顺序的交叉核对。四种提问方式各保留直接读首条，以及两种选文模型各自的三种展示条件。配对表中原文核验的精确检验针对各时点是否通过，多数票合并三个训练种子。预测概率变化、类别变化与改进次数另列。重复使用同一训练时段，区间仅作诊断。
+
+## 按真实可见时间更新提问模型
+
+原先任务内按时间切分，但各任务起始年份不同。若共用一份在全体第一段上完成训练的提问权重，2012 年的请求也可能吸收 2019 年的其他任务经验。原资格检查位置也晚于前两段训练。`dated_plan.py` 从早期训练段检查各任务先验，整轮清除用真实预测得失更新提问的样本。只保留第一段的原文支持比较，要求每个源时点预测窗口严格早于本次发问截止时刻结束。所有任务共享同一套更新规则。
+
+按每个发问时点重新计算当时可用的训练对。每一份不同的训练历史，从原模型分别训练全部可用对、两种阅读下偏好一致的对、按任务等量随机对照。相同历史共享权重。每次只用可见的训练对决定抽样，未发生的对不进入随机程序。复用原有首条阅读、未训练提问和自动检索。候选新闻按刊发时刻和适用时段重新检查。此处控制的是实验产生的训练反馈，不代表能移除预训练知识、历史资料补录或研究者已经看过真实结果的影响。
+
+```bash
+run_topic_control dated_plan.py test
+run_topic_control dated_plan.py prior
+run_topic_control dated_plan.py design
+run_topic_control dated_plan.py verify
+run_topic_control dated_fit.py preflight
+run_topic_control dated_fit.py train --physical="$card"
+run_topic_control dated_fit.py check
+for mode in all durable random; do
+  run_topic_control dated_fit.py "$mode" --physical="$card"
+done
+run_topic_control dated_fit.py verify
+run_topic_control dated_reader.py embed --physical="$card"
+# 先完成换位阅读，复用全部相同提示
+run_topic_control dated_reader.py prepare
+run_topic_control dated_reader.py score --physical="$card"
+run_topic_control dated_reader.py quote --physical="$card"
+run_topic_control dated_reader.py verify
+run_topic_control dated_report.py dry
+run_topic_control dated_report.py freeze
+run_topic_control dated_report.py report
+run_topic_control dated_report.py verify
+```
+
+`dated_questions/preflight.csv` 记录基础预测、平衡准确率与保持边缘分布的置换结果。缺少先验的任务单独标注。`availability.csv` 记录每次提问可用的训练对数、最后一条反馈时间和排除数。`metrics.csv` 和 `paired.csv` 保留训练诊断及配对区间。第一段 107 个时点，第二段 107 个时点。第二段只有原来获准的训练任务保留预测损失诊断，不用于拟合或选优。核验率衡量回答和引文，不能当作预测准确率。
