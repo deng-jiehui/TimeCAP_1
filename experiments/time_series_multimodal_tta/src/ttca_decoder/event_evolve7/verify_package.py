@@ -174,6 +174,48 @@ def check_backstop(files):
     return rescued
 
 
+def check_decisions(files):
+    folder="shared_question/initiative"
+    note=files.note(folder+"/results")
+    ensure(note["forecast_labels"] is False,folder)
+    for key,payload in (("actions","actions.json"),("weights","feedback.json"),("contract","evaluation.json")):
+        files.compare(folder+"/"+payload,note["spec"][key])
+    files.compare("shared_question/fallback/report.json",note["spec"]["support"])
+    files.compare("shared_question/second/matched.json",note["spec"]["primary"])
+    inputs=files.note("shared_question/second/matched")
+    actions=files.note(folder+"/actions")
+    evidence=files.note(folder+"/feedback")
+    ensure(actions["utc"]<=inputs["utc"],"decision time")
+    files.compare(folder+"/feedback.csv",evidence["table"])
+    files.compare(folder+"/decisions.csv",actions["table"])
+    files.tables(folder,note["files"])
+    first=files.rows(folder+"/feedback.csv")
+    ensure(len(first)==107 and all(sum(int(v[k])for k in ("tied","positive","negative"))==3 for v in first),folder)
+    history={v["id"]:int(v["resolved"])for v in first}
+    choices={(q["id"],q["seed"],q["arm"],q["policy"]):q for q in actions["actions"]}
+    ensure(len(choices)==len(actions["actions"])==107*3*4*2,folder)
+    audit=files.rows(folder+"/outcomes.csv")
+    applied={(q["id"],int(q["seed"]),q["arm"],q["mode"]):q for q in audit}
+    ensure(len(applied)==len(audit)==107*3*13,folder)
+    counts=Counter()
+    for (uid,b,g,m),r in choices.items():
+        ensure(r["latest"]<r["cut"],(uid,"leakage"))
+        ensure(r["visible"]==sum(t<r["cut"]for t in history.values()),(uid,"history"))
+        if r["neighbor"]:
+            ensure(history[r["neighbor"]]==r["resolved"]<r["cut"],(uid,"neighbor"))
+        ensure((r["action"]=="author")== (r["credit"]>0),uid)
+        chosen=applied[uid,b,g,m]
+        ensure(chosen["action"]==r["action"],(uid,"logged choice"))
+        if r["action"]=="stop":
+            ensure(not chosen["article"],(uid,"stop"))
+        else:
+            source=applied[uid,b,"auto","automatic"]if r["action"]=="auto"else applied[uid,b,g,"always"]
+            for field in ("accepted","article","passage","value","gated","source"):
+                ensure(chosen[field]==source[field],(uid,b,g,m,field))
+        counts[r["action"]]+=1
+    return dict(counts)
+
+
 def validate(root,stage):
     files=ReadOnly(root)
     f1=main_comparison(files)
@@ -198,14 +240,15 @@ def validate(root,stage):
             ensure(set(removed["target"]+removed["sham"])<=set(available),h)
             ensure(Counter(tasks[i]for i in removed["target"])==Counter(tasks[i]for i in removed["sham"]),h)
     rescued=check_backstop(files)if stage>=4 else None
-    return dict(verified_files=len(files.checked),training_f1_percent=f1,chronology=counts,rescued=rescued,
+    choices=check_decisions(files)if stage>=5 else None
+    return dict(actions=choices,verified_files=len(files.checked),training_f1_percent=f1,chronology=counts,rescued=rescued,
                 supplements=stage,scope="Existing training records only. No label lookup or scoring.")
 
 
 if __name__=="__main__":
     cli=ArgumentParser()
     cli.add_argument("--root",type=Path,default=DEFAULT)
-    options=("timing","ordering","calendar","shared","fallback")
-    cli.add_argument("--through",choices=options,default="fallback")
+    options=("timing","ordering","calendar","shared","fallback","initiative")
+    cli.add_argument("--through",choices=options,default="initiative")
     arg=cli.parse_args()
     print(json.dumps(validate(arg.root,options.index(arg.through))))

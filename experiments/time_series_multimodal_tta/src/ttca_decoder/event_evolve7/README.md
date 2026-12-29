@@ -437,11 +437,25 @@ run_topic_control shared_fit.py fit --physical="$card"
 run_topic_control shared_fit.py check
 run_topic_control syntax_fallback.py test
 run_topic_control syntax_fallback.py register
+# 登记下文的历史提案对照并收集早期反馈
+run_topic_control initiative.py test
+run_topic_control initiative.py plan
+run_topic_control initiative_policy.py test
+run_topic_control initiative_policy.py register
+run_topic_control initiative_report.py test
+run_topic_control initiative_report.py register
+run_topic_control initiative.py score --physical="$card"
+run_topic_control initiative.py quote --physical="$card"
+run_topic_control initiative.py feedback
+run_topic_control initiative.py verify
 for mode in target sham; do
   run_topic_control shared_fit.py "$mode" --physical="$card"
 done
 run_topic_control shared_fit.py verify
 run_topic_control shared_reader.py embed --physical="$card"
+# 在打开本轮文章前保存自主查询与自动检索的分配
+run_topic_control initiative_policy.py assign
+run_topic_control initiative_policy.py verify
 run_topic_control shared_reader.py prepare
 run_topic_control shared_reader.py score --physical="$card"
 run_topic_control shared_reader.py quote --physical="$card"
@@ -466,12 +480,31 @@ run_topic_control syntax_fallback.py verify
 
 `shared_question/fallback` 中记录原分配和回退后实际读取的来源、同文同段比例，以及智能体与自动检索各自独有的可核验回答。源名称指资料库的来源字段，可能是资料类型，不能当成独立发布机构计数。预测损失直接复用已冻结的训练回报。另行对照双方都要求通过统一问题核验的情形，此时未通过的预测保持背景概率，损失减少量为零。没有新增模型调用或读取标签。这个对照不计算新的分类 F1。
 
+## 在检索前判断是否采用自主提案
+
+智能体也会学到一些很好回答、却不能补充预测的问题。这里把原训练段的所有提案与自动检索放在同一标准下对照。每个时点有三个自主提案和一条自动请求，统一问原文能否提供与该预测有关的新事实。第一段共 107 个时点，428 条请求，349 组不同阅读输入。复用已有 146 份统一判断，仅新增 203 份。三个提案共享同一时点，不能视作三个独立样本。
+
+1. 每个提案与同一时点的自动请求配对。仅自主通过记为 +1，仅自动通过记为 −1，其余为 0。保留所有记录和发布时钟，不看真实类别。
+2. 当前请求只能使用在其截止时刻前已经结束预测窗口的第一段经验。用相同的 Qwen3-Embedding-0.6B 向量，分别计算当前与历史自动请求、当前与历史自主提案的余弦相似度，取两项平均的最近一条。所有任务共同使用一个历史池。只有最近经验为 +1，才采用自主查询。主动停止仍然停止，格式错误用自动检索。
+3. 对照在每个可见历史内按任务打乱整组三条反馈，保留题目与原文关联、任务分布和同一时点内反馈的相关性。再比较始终自动、始终采用有效的自主查询、真实历史与打乱历史。部署时只发一次请求，不看两边搜出来的文章再选。打乱不保证最终使用自主请求的数量相同。
+4. 先保存决策和散列，再生成第二段的共同核验输入。复用同一时点、同一种子的已有阅读、概率变化和核验结果。历史阶段要付出探索和核验的额外成本。期间不载入预测答案，历史经验可用于检索诊断，不能推断对后续真实预测的独立增益。
+
+前面的统一核验命令中已包含历史提案的登记、读取和决策冻结。完成格式回退分析后，只需执行以下汇总步骤。
+
+```bash
+# 在 syntax_fallback.py verify 完成之后
+run_topic_control initiative_report.py report
+run_topic_control initiative_report.py verify
+```
+
+`shared_question/initiative/feedback.csv` 保存第一段的配对经验，`decisions.csv` 保存每个选择的历史截止时间、最近提案和所用反馈。用 `metrics.csv`、`paired.csv` 和 `outcomes.csv` 查看原文支持率、独有贡献与遗漏、已获准的历史预测损失及所有处理路径。
+
 ## 无需模型即可核对结果文件
 
 在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
 
 ```bash
-python3 "$ex/verify_package.py" --through fallback
+python3 "$ex/verify_package.py" --through initiative
 ```
 
-可选 `--through timing`、`--through ordering`、`--through calendar` 或 `--through shared` 分别检查到重新提问、标题换位、按真实日期训练、统一核验的步骤。其他服务器可用 `--root` 指向本轮归档根目录。清单可发现本地文件缺损和意外改动。
+可选 `--through timing`、`--through ordering`、`--through calendar`、`--through shared` 或 `--through fallback` 分别检查到重新提问、标题换位、按真实日期训练、统一核验、格式回退的步骤。其他服务器可用 `--root` 指向本轮归档根目录。清单可发现本地文件缺损和意外改动。
