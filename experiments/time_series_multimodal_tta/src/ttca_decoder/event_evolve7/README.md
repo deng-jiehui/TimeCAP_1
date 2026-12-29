@@ -503,6 +503,21 @@ run_topic_control initiative_report.py verify
 
 `shared_question/initiative/feedback.csv` 保存第一段的配对经验，`decisions.csv` 保存每个选择的历史截止时间、最近提案和所用反馈。用 `metrics.csv`、`paired.csv` 和 `outcomes.csv` 查看原文支持率、独有贡献与遗漏、已获准的历史预测损失及所有处理路径。
 
+## 检查查询选择是否过度依赖个别历史经验
+
+`initiative_audit.py` 使用已冻结的决策、检索记录和本地向量库。先核对每个请求、候选历史及相似度，再移除最相似历史时点的全部三条提案，其余经验和对照组已经打乱的反馈均维持不动。记录下一条经验是否也支持自主提问，不按新选择检索、修改预测或评分。
+
+```bash
+# 在 shared_reader.py prepare 和 initiative_policy.py verify 后
+run_topic_control initiative_audit.py test
+run_topic_control initiative_audit.py inspect
+# 在 initiative_report.py verify 后
+run_topic_control initiative_audit.py observed
+run_topic_control initiative_audit.py verify
+```
+
+`shared_question/initiative/concentration/totals.csv` 区分分配次数、预测时点、历史时点和去重文章。重复阅读指同一任务、提问方式、训练种子和决策规则此前已经读过该文章，包括此前由自动查询读到的文章。`observed.csv` 只按重复与否、是否有第二条正向经验分解原始决策的核验得失。检查是在观察选择分布后增加的，不能用于方法筛选。
+
 ## 无需模型即可核对结果文件
 
 在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
