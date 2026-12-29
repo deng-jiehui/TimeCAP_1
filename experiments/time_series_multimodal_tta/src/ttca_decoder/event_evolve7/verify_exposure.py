@@ -4,6 +4,7 @@ from collections import Counter
 from pathlib import Path
 import json
 import math
+import re
 from verify_package import DEFAULT, ReadOnly, ensure, SEEDS, TASKS, validate
 
 QUOTE = "shared_question/quotation_history"
@@ -176,12 +177,80 @@ def amended(files,base,training):
                 cached_changes=forecast_identity(files,records_by_key))
 
 
+def training_checks(files,folder,registration,controls,models,requests):
+    """Match every recorded query to the checkpoint and the pre-search routing ledger."""
+    distribution = files.note(folder+"/"+registration)["spec"]
+    weights = files.note(folder+"/"+models)["metadata"]
+    hashes = {}
+    ensure(len(weights)==12,folder)
+    for name,h in weights.items():
+        ensure(Path(name).name==name and name.endswith(".pt"),name)
+        path = folder+"/models/"+name
+        note = path[:-3]
+        files.compare(note+".json",h)
+        meta = files.note(note)
+        files.compare(path,meta["weights"])
+        ensure(meta["spec"]["seed"] in SEEDS,name)
+        hashes[meta["spec"]["policy"],meta["spec"]["seed"]] = meta["weights"]
+    ensure(len(hashes)==12,folder)
+    records = {}
+    checks = {}
+    for arm,h in distribution[controls].items():
+        files.compare(folder+"/"+arm+"_leads.json",h)
+        manifest = files.note(folder+"/"+arm+"_leads")["spec"]
+        status = Counter()
+        mentions, limits, repeated = 0,0,0
+        for fname,v in manifest["files"].items():
+            ensure(Path(fname).name==fname and fname.endswith(".json"),fname)
+            files.compare(folder+"/"+fname,v)
+            chunk = files.note(folder+"/"+fname[:-5])
+            tag = chunk["spec"]["tag"]
+            if arm=="initial":
+                ensure(tag==arm and chunk["spec"]["adapter"]=="unaltered",fname)
+            else:
+                policy,seed = tag.rsplit("_",1)
+                ensure(policy==arm and int(seed) in SEEDS,tag)
+                code = hashes[arm+"_"+chunk["spec"]["prefix"],int(seed)]
+                ensure(code==chunk["spec"]["adapter"],tag)
+            for r in chunk["rows"]:
+                key = r["id"],r["tag"]
+                ensure(r["tag"]==tag and key not in records and r["stage"]=="second",key)
+                records[key] = r
+                status[r["status"]] += 1
+                if r["status"]!="search":
+                    continue
+                mentions += int(bool(re.search(r"\b(?:19|20)\d{2}\b",r["raw"])))
+                limits += int(not (2<=len(r["topic"].split())<=6 and 6<=len(r["q"].split())<=14))
+                tokens = r["raw"].lower().split()
+                grams = list(zip(*(tokens[j:] for j in range(4))))
+                repeated += int(len(grams)!=len(set(grams)))
+        ensure(status==manifest["statuses"] and sum(status.values())==(107 if arm=="initial" else 321),arm)
+        checks[arm] = dict(custom=status["search"],year=mentions,word_count_violation=limits,
+                           repeated_four_words=repeated)
+    deployed = files.note(folder+"/"+requests)["records"]
+    ensure(len(deployed)==len(records),requests)
+    for row in deployed:
+        key = row["id"],row["route"]
+        proposal = records.pop(key)
+        ensure(row["generated"]==proposal["key"] and row["cut"]==proposal["cut"],key)
+        ensure(row["requested"]==proposal["status"],key)
+        if row["uid"]:
+            ensure(row["published"]<=row["cut"]<row["end"],key)
+        if row["requested"]=="search":
+            ensure(row["query"]==(proposal["topic"]+" "+proposal["q"]).strip(),key)
+    ensure(not records,folder)
+    return checks
+
+
 def check(root,initial_only=False):
     previous = validate(root,7)
     files = ReadOnly(root)
     base,training = exposure(files)
     direct = None if initial_only else amended(files,base,training)
-    return dict(older_checks=previous["verified_files"],additional_checks=len(files.checked),
+    recorded = training_checks(files,"shared_question/delegation","written","groups","trained","actions")
+    if not initial_only:
+        recorded.update(training_checks(files,PATCH,"queries","sources","weights","locked"))
+    return dict(requests=recorded,older_checks=previous["verified_files"],additional_checks=len(files.checked),
                 records=len(base),correction=direct,labels=False)
 
 
