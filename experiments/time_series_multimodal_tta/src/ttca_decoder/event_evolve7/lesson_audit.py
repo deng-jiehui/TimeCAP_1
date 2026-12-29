@@ -10,12 +10,33 @@ POOLS=(*TASKS,"equal7","pooled")
 PRIMARY=REFORM[-1]
 
 
+def unchanged():
+    return all(arm==PRIZE for arm in confirm_fit().values())
+
+
+def assigned(groups):
+    if not unchanged():
+        yield from review(TRANSFER)
+        return
+    # An identical training set has no intervention to evaluate. Verify key, wording, action and
+    # receipt for each seed before copying existing support decisions. No embeddings or 9B calls.
+    old={(a["id"],a["tag"]):a for v in adapt_rows(TRANSFER)for a in v}
+    for row in transfers():
+        tag=row["tag"]
+        seed=int(tag.rsplit("_",1)[1])
+        origin=new_tag(PRIZE,seed)
+        assert row==dict(old[row["id"],origin],tag=tag)
+        base=groups[row["id"]][origin]
+        assert base["query"]==text_of(row) and base["status"]==row["status"]
+        yield dict(base,route=tag)
+
+
 def cohort():
     existing=all_replies(TRANSFER)
     groups=defaultdict(dict)
     for a in confirm(TRANSFER)["rows"]:
         groups[a["id"]][a["route"]]=dict(a,**info(a,existing))
-    for a in review(TRANSFER):
+    for a in assigned(groups):
         assert a["route"]not in groups[a["id"]]
         groups[a["id"]][a["route"]]=a
     rows=[]
@@ -114,8 +135,9 @@ def compare(z,draws,block):
 
 
 def report_(verify=False):
-    inputs=[RULE,CORRECTIONS,REGIME,FITS,OUTPUT,assign_path(TRANSFER),*[result_path(TRANSFER,m)for m in JOBS]]
-    spec=dict(code=sha(Path(__file__)),inputs={x.name:sha(x)for x in inputs},phase=TRANSFER,
+    inputs=[RULE,CORRECTIONS,REGIME,FITS,OUTPUT,rawfile(TRANSFER),*[jobfile(TRANSFER,m)for m in JOBS]]
+    if not unchanged():inputs.extend([assign_path(TRANSFER),*[result_path(TRANSFER,m)for m in JOBS]])
+    spec=dict(code=sha(Path(__file__)),inputs={x.name:sha(x)for x in inputs},phase=TRANSFER,unchanged=unchanged(),
          metric="Answer directly supported by a verified verbatim passage. All assigned origins; not forecast skill.",
          exact="Matched discordance by training seed and per-origin majority; pooled counts, not an equal-task test.",
          intervals="Descriptive, shared circular time blocks, no multiplicity correction.")

@@ -9,6 +9,8 @@ python3 "$ex/news_entry.py" --source-check
 bash "$parent" "$ex/news_entry.py" --imports
 ```
 
+本次 26 个不同的待纠正问题共影响 29 对。看原文和盲改写各得到 3 条可验证回答，但这 6 条都换了材料。两组实际替换均为 0。第二轮的 642 个位置逐条核对原模型、问题键和答案后复用。不会把未发生的训练更新记作两次独立试验。补充正文按原问题回放时，自主检索可核验回答由 124/321 增至 126/321，自动检索维持 67/107。分子使用样本合计，包含停止与无效输出。这些数值衡量的是问答和原文的一致性。
+
 训练诊断阶段运行 `run_topic_control lesson_audit.py`，以后只运行 `run_topic_control lesson_audit.py --verify`。在 `query_lessons/rates.csv` 核对七任务等权、按样本汇总和逐种子计数。`pairs.csv` 保存配对时间块描述区间，以 8 个时点为主，4 和 16 为敏感性检查。确切检验比较每个种子的成功与失败变化，还列出每个时点三种子多数的汇总。没有对多重比较校正，也没有把重复的自动检索计成三个独立样本。两个训练段都参与过此前研究，只能说明训练机制。
 
 版本库保留算法、启动器、依赖和任务配置。训练归档、模型、正文、向量、逐例预测和答案均未随代码上传。历史索引位于 `experiments/time_series_multimodal_tta/runs_timecap_ttca/timecap_event_search7_qwen35_9b_h64_b2_tok48_s2022-26` 下，完整导入需 `preflight.csv` 和 `value/<任务>.json` 七份划分元数据。运行入口在旧版实现目录缺失时会使用本分支中同版本的三个源文件。不会自动下载模型或改写已有训练文件。历史复现还依赖已冻结的常规背景、各轮先验预测、按日期保存的资料和本地 9B，只有源码时不能生成原始分数。
@@ -170,10 +172,19 @@ run_topic_control reask_replay.py first assign
 run_topic_control reask_replay.py first judge --physical="$card"
 run_topic_control reask_replay.py first pairs
 run_topic_control lesson_fit.py plan
-run_topic_control lesson_fit.py fit --physical="$card"
-run_topic_control lesson_fit.py generate --physical="$card"
-run_topic_control reask_replay.py second vectors --physical="$card"
-run_topic_control reask_replay.py second assign
-run_topic_control reask_replay.py second judge --physical="$card"
+if python3 -c 'import sys,json
+p=json.load(open(sys.argv[1]))["spec"]
+sys.exit(0 if set(p["owners"].values())=={"impact"} else 1)' \
+  "$ex/../../../runs_timecap_ttca/timecap_event_evolve7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26/query_lessons/adapter_input.json"
+then
+  run_topic_control lesson_fit.py fit
+  run_topic_control lesson_fit.py generate
+else
+  run_topic_control lesson_fit.py fit --physical="$card"
+  run_topic_control lesson_fit.py generate --physical="$card"
+  run_topic_control reask_replay.py second vectors --physical="$card"
+  run_topic_control reask_replay.py second assign
+  run_topic_control reask_replay.py second judge --physical="$card"
+fi
 run_topic_control lesson_fit.py verify
 ```
