@@ -1,0 +1,1 @@
+-r ../event_delta7/requirements.txt

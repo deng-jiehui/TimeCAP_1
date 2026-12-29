@@ -1,0 +1,9 @@
+[
+  {"file":"weather_ny", "question":"Will it rain in New York City over the next 24 hours?", "classes":["no rain","rain"], "calendar":"C1", "clock":"UTC", "previous":false, "hour":0, "embargo_hours":24},
+  {"file":"weather_sf", "question":"Will it rain in San Francisco over the next 24 hours?", "classes":["no rain","rain"], "calendar":"C1", "clock":"UTC", "previous":false, "hour":0, "embargo_hours":24},
+  {"file":"weather_hs", "question":"Will it rain in Houston over the next 24 hours?", "classes":["no rain","rain"], "calendar":"C1", "clock":"UTC", "previous":false, "hour":0, "embargo_hours":24},
+  {"file":"finance_sp500", "question":"How will the S&P 500 US stock index move in the next trading session?", "classes":["below -1%","within +/-1%","above +1%"], "calendar":"C2", "clock":"America/New_York", "previous":true, "hour":13, "embargo_hours":0},
+  {"file":"finance_nikkei", "question":"How will the Nikkei 225 Japanese stock index move in the next trading session?", "classes":["below -1%","within +/-1%","above +1%"], "calendar":"C2", "clock":"America/New_York", "previous":true, "hour":13, "embargo_hours":0},
+  {"file":"healthcare_mortality", "question":"Will pneumonia and influenza exceed 7.84% of US deaths next week?", "classes":["at most 7.84%","above 7.84%"], "calendar":"C3", "clock":"UTC", "previous":false, "hour":0, "embargo_hours":0},
+  {"file":"healthcare_positive", "question":"Will US influenza specimen positivity exceed 6.26% next week?", "classes":["at most 6.26%","above 6.26%"], "calendar":"C3", "clock":"UTC", "previous":false, "hour":0, "embargo_hours":0}
+]

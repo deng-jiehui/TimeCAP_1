@@ -1,0 +1,3 @@
+-r ../event_scope7/requirements.txt
+lxml==6.1.3
+pypdf==6.12.1

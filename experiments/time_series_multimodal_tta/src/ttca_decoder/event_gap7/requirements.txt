@@ -1,0 +1,1 @@
+-r ../event_scope7/requirements.txt

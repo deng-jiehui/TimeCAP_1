@@ -1,0 +1,49 @@
+{
+  "regions": [
+    "HGX",
+    "MTR",
+    "OKX"
+  ],
+  "notices": [
+    {
+      "url": "https://data.cityofnewyork.us/resource/8vv7-7wx3.json",
+      "label": "New York City Emergency Management",
+      "time": "date_and_time",
+      "name": "notification_title",
+      "message": "email_body",
+      "zone": "America/New_York"
+    }
+  ],
+  "regular": [
+    "ZFP",
+    "HWO"
+  ],
+  "warnings": [
+    "NPW",
+    "WSW",
+    "RFW",
+    "FLS",
+    "FFW",
+    "CFW",
+    "SPS",
+    "SVR",
+    "FFA",
+    "FLW",
+    "TOR",
+    "AQA",
+    "HLS"
+  ],
+  "airports": {
+    "TAFJFK": "New York City JFK, NY",
+    "TAFLGA": "New York City LaGuardia, NY",
+    "TAFEWR": "Newark Liberty, NJ",
+    "TAFSFO": "San Francisco, CA",
+    "TAFOAK": "Oakland, CA",
+    "TAFSJC": "San Jose, CA",
+    "TAFIAH": "Houston Intercontinental, TX",
+    "TAFHOU": "Houston Hobby, TX",
+    "TAFSGR": "Sugar Land, TX"
+  },
+  "margin_seconds": 1800,
+  "civic_margin_seconds": 3600
+}
