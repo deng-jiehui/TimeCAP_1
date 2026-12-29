@@ -5,6 +5,8 @@ from collections import defaultdict
 import csv
 
 LEARNER=MEM/"method.json"
+INDEX_SCOPE=MEM/"index_scope.json"
+BEFORE_SCOPE_FIX="8fe87b01659e43228c162dfa44abba324ef25a4c3f8dfbf6b73280584ada8b3b"
 DECISIONS=MEM/"actions.json"
 USERS=tuple(x for x in AUTHORS if x!="auto")
 
@@ -24,7 +26,17 @@ def register_(new=False):
     if not LEARNER.exists():
         assert new and not COHORT.exists()and not DECISIONS.exists()
         publish(LEARNER,dict(spec=spec,utc=utc()))
-    assert read(LEARNER)["spec"]==spec
+    initial=read(LEARNER)["spec"]
+    if initial!=spec:
+        # Keep the registered design and original source fingerprint. The shared index temporarily
+        # overrides a reader alias. Fetch original proposals directly from the generating module.
+        assert initial==dict(spec,algorithm=BEFORE_SCOPE_FIX)
+        correction=dict(previous=sha(LEARNER),current=spec["algorithm"],reason="Bind the original writer to "
+           "its declared generation module inside the shared vector context. No decision rule change.")
+        if not INDEX_SCOPE.exists():
+            assert new and not COHORT.exists()and not DECISIONS.exists()and not ASSIGNMENT.exists()
+            publish(INDEX_SCOPE,dict(spec=correction,utc=utc()))
+        assert read(INDEX_SCOPE)["spec"]==correction
     return spec
 
 
@@ -79,7 +91,7 @@ def recall(memory,context_,request_,status):
 
 
 def current_messages():
-    authors=written_()+[a for a in earlier.calendar_questions()if a["tag"]in [new_tag(RAW,b)for b in SEEDS]]
+    authors=written_()+[a for a in clocked.calendar_questions()if a["tag"]in [new_tag(RAW,b)for b in SEEDS]]
     authors+=news_writer.cold(B,BASIC)
     by={(a["id"],a["tag"]):a for a in authors}
     assert len(by)==len(authors)==107*(3*len(SEEDS)+1)
@@ -117,7 +129,8 @@ def assign_decisions(history,encode):
 def digest_assignment():
     register_()
     assert SENT.exists()and COHORT.exists()
-    return dict(method=sha(LEARNER),experience=sha(COHORT),written=sha(SENT),cold=sha(LEADS/B/(BASIC+".json")),
+    return dict(method=sha(LEARNER),code=sha(Path(__file__)),scope=sha(INDEX_SCOPE)if INDEX_SCOPE.exists()else None,
+          experience=sha(COHORT),written=sha(SENT),cold=sha(LEADS/B/(BASIC+".json")),
           original=sha(MADE),vectors=sha(LOCAL_STAMP),source=sha(LOCAL_HEADER),database=sha(LOCAL_DB))
 
 
@@ -145,6 +158,8 @@ def assignments_(verify=False):
 
 
 def toy_controller():
+    with patch.object(earlier,"calendar_questions",lambda:[]):
+        assert clocked.calendar_questions is not earlier.calendar_questions
     axes=np.eye(3)
     def e(x):return axes[x]
     samples=[dict(task=str(j//2),id=str(j),end=j+1,questions=dict(zip(EXPERIENCES,(0,1,2,1))),
