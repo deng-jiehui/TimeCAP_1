@@ -56,7 +56,7 @@ def main(args):
         import open_reports,choice_reader,choice_train,choice_report,choice_position
         import question_stability,stable_reader,stable_report,fresh_queries,fresh_report,training_effects
         import dated_plan,dated_fit,dated_reader,dated_report,position_read,position_report
-        import shared_judge,shared_fit,shared_reader,shared_report
+        import shared_judge,shared_fit,shared_reader,shared_report,syntax_fallback
         print("Imports verified.",len(news_tables.names("later")),"primary and",len(topic_compare.NEW),"extra arms.")
         return
     if not args:raise SystemExit("Choose --source-check, --imports or a local program.")

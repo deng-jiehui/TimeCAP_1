@@ -150,6 +150,30 @@ def check_panel(files,name,n_arms):
         if r["fallback"]=="True":ensure(r["accepted"]=="False",name)
 
 
+def check_backstop(files):
+    folder="shared_question/fallback"
+    record=files.note(folder+"/report")
+    ensure(record["labels"] is False,folder)
+    files.compare(folder+"/design.json",record["spec"]["plan"])
+    files.compare("shared_question/evaluation_done.json",record["spec"]["source"])
+    files.tables(folder,record["files"])
+    cases=files.rows(folder+"/outcomes.csv")
+    rows={(v["id"],v["seed"],v["arm"],v["mode"]):v for v in cases}
+    ensure(len(rows)==len(cases)==107*len(SEEDS)*9,folder)
+    rescued=0
+    for (uid,b,g,m),v in rows.items():
+        if m=="assigned":continue
+        ensure(m=="retry" and g!="auto",folder)
+        actual=rows[uid,b,g,"assigned"]
+        bad=actual["malformed"]=="True"
+        expected=rows[uid,b,"auto","assigned"]if bad else actual
+        ensure((v["rescued"]=="True")==bad,(g,m))
+        for field in ("article","passage","source","value","gated","accepted","fallback"):
+            ensure(v[field]==expected[field],(uid,b,g,field))
+        rescued+=int(bad)
+    return rescued
+
+
 def validate(root,stage):
     files=ReadOnly(root)
     f1=main_comparison(files)
@@ -164,7 +188,7 @@ def validate(root,stage):
     files.compare("comparison/complete.json",files.note("search_attribution/complete")["signed"])
     check_panel(files,"fresh_requests",18)
     for item,n in zip(NEXT[:stage],(28,5,5)):check_panel(files,item.rsplit("/",1)[0],n)
-    if stage==3:
+    if stage>=3:
         meta=files.note("shared_question/credit")
         files.compare("shared_question/directions.csv",meta["details"])
         tasks={int(x["position"]):x["task"]for x in files.rows("shared_question/directions.csv")}
@@ -173,13 +197,15 @@ def validate(root,stage):
             available=files.note("dated_questions/data")["sets"][h]["all"]
             ensure(set(removed["target"]+removed["sham"])<=set(available),h)
             ensure(Counter(tasks[i]for i in removed["target"])==Counter(tasks[i]for i in removed["sham"]),h)
-    return dict(verified_files=len(files.checked),training_f1_percent=f1,chronology=counts,
+    rescued=check_backstop(files)if stage>=4 else None
+    return dict(verified_files=len(files.checked),training_f1_percent=f1,chronology=counts,rescued=rescued,
                 supplements=stage,scope="Existing training records only. No label lookup or scoring.")
 
 
 if __name__=="__main__":
     cli=ArgumentParser()
     cli.add_argument("--root",type=Path,default=DEFAULT)
-    cli.add_argument("--through",choices=("timing","ordering","calendar","shared"),default="shared")
+    options=("timing","ordering","calendar","shared","fallback")
+    cli.add_argument("--through",choices=options,default="fallback")
     arg=cli.parse_args()
-    print(json.dumps(validate(arg.root,("timing","ordering","calendar","shared").index(arg.through))))
+    print(json.dumps(validate(arg.root,options.index(arg.through))))

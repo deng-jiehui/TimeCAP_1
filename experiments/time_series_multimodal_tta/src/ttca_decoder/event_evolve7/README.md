@@ -435,6 +435,8 @@ run_topic_control shared_judge.py verify
 run_topic_control shared_fit.py preflight
 run_topic_control shared_fit.py fit --physical="$card"
 run_topic_control shared_fit.py check
+run_topic_control syntax_fallback.py test
+run_topic_control syntax_fallback.py register
 for mode in target sham; do
   run_topic_control shared_fit.py "$mode" --physical="$card"
 done
@@ -451,12 +453,25 @@ run_topic_control shared_report.py verify
 
 `shared_question/directions.csv` 保存交换方向，`metrics.csv` 和 `paired.csv` 分开汇总统一目标的通过率与各自原查询的通过率。`forecast_*.csv` 只对既有训练许可范围记录概率和类别变化。统一核验仍使用参与反馈的同一冻结 9B，核验得分增加不构成独立的准确性证据。所有比较都是训练期机制检查。
 
+## 只有格式失败时才委托自动检索
+
+三种按真实时间训练的提问方式，一共 963 次分配，其中 59 个请求格式失败。事先登记一项只使用训练归档的检查。在读取统一核验结果之前，规定仅当提问无法解析且尚未发起搜索时，沿用当前时点、当前种子的自动检索。主动放弃、查无结果、没有找到引文、核验未通过均不可换一篇。规则只依赖检索前已经知道的信息，每次仍最多读一篇。
+
+```bash
+# 上一节已在 shared_fit.py verify 前登记
+# 完成 shared_report.py verify 之后
+run_topic_control syntax_fallback.py report
+run_topic_control syntax_fallback.py verify
+```
+
+`shared_question/fallback` 中记录原分配和回退后实际读取的来源、同文同段比例，以及智能体与自动检索各自独有的可核验回答。源名称指资料库的来源字段，可能是资料类型，不能当成独立发布机构计数。预测损失直接复用已冻结的训练回报。另行对照双方都要求通过统一问题核验的情形，此时未通过的预测保持背景概率，损失减少量为零。没有新增模型调用或读取标签。这个对照不计算新的分类 F1。
+
 ## 无需模型即可核对结果文件
 
 在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
 
 ```bash
-python3 "$ex/verify_package.py" --through shared
+python3 "$ex/verify_package.py" --through fallback
 ```
 
-可选 `--through timing`、`--through ordering` 或 `--through calendar` 分别检查到重新提问、标题换位、按真实日期训练的步骤。其他服务器可用 `--root` 指向本轮归档根目录。清单可发现本地文件缺损和意外改动。
+可选 `--through timing`、`--through ordering`、`--through calendar` 或 `--through shared` 分别检查到重新提问、标题换位、按真实日期训练、统一核验的步骤。其他服务器可用 `--root` 指向本轮归档根目录。清单可发现本地文件缺损和意外改动。
