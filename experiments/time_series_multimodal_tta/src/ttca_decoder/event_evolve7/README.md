@@ -11,6 +11,22 @@ python3 "$ex/news_entry.py" --source-check
 bash "$parent" "$ex/news_entry.py" --imports
 ```
 
+## 智能体怎样从检索结果中选出值得读的文章
+
+`open_reports.py` 和 `choice_reader.py` 在原问题、更新版资料库及正文预算都不变时，允许智能体决定打开哪条返回结果，或者放弃。自由生成的问题不受固定新闻主题限制。结果由当前时点的实际检索产生。为用单个字母表示选文，最多展示前 25 条的标题、可用时间及资料类型，另有放弃选项。按时点固定种子打乱，隐藏原始名次。正文不会出现在选择提示中。系统只打开最后选中的一篇的一个片段。预测器看不到提问和排序分数。没有产生合法问题的时点也在分母中。
+
+普通自动、未训练首问、原训练首问、按历史版次更新的首问使用相同标题选择规则。第一轮按原先三个探索问题加普通自动检索，同一问题分别查看默认首篇和原始模型选择。预读标题需要多一次 9B 判断，不能称为计算成本相同。此前已经存在[单词元重排](https://arxiv.org/abs/2406.15657)和[下游反馈训练重排器](https://arxiv.org/abs/2604.02091)，本实验检查的是历史预测得失能否帮助时序智能体做出更有用的决定。
+
+```bash
+run_topic_control open_reports.py register
+for stage in first second; do
+  run_topic_control open_reports.py "$stage" --physical="$card"
+  run_topic_control choice_reader.py "$stage" prepare
+  run_topic_control choice_reader.py "$stage" both --physical="$card"
+  run_topic_control choice_reader.py "$stage" check
+done
+```
+
 ## 冻结结果与核对方法
 
 | 后段条件 | 七任务等权宏 F1 (%) | 解释 |
