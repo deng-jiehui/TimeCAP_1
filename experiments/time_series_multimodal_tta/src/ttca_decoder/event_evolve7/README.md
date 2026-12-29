@@ -11,6 +11,21 @@ python3 "$ex/news_entry.py" --source-check
 bash "$parent" "$ex/news_entry.py" --imports
 ```
 
+训练只从第一段取偏好。对同一提问，若智能体选中的结果与原首条不同，比较直接回答概率与引文能否核实。此前通过双重预检的任务改用相对同一基础预测的半布里尔损失减少量。相同动作、平局和重复提示不提供新训练对。对正、负字母共用相同输入状态，只拟合动作的第一个词元。独立训练的选择参数不修改提问或最终阅读器。
+
+```bash
+run_topic_control choice_train.py probe
+run_topic_control choice_train.py plan
+run_topic_control choice_train.py fit --physical="$card"
+run_topic_control choice_train.py check
+for seed in 2022 2024 2026; do
+  run_topic_control open_reports.py second --seed "$seed" --physical="$card"
+done
+run_topic_control choice_reader.py trained prepare
+run_topic_control choice_reader.py trained both --physical="$card"
+run_topic_control choice_reader.py trained check
+```
+
 ## 智能体怎样从检索结果中选出值得读的文章
 
 `open_reports.py` 和 `choice_reader.py` 在原问题、更新版资料库及正文预算都不变时，允许智能体决定打开哪条返回结果，或者放弃。自由生成的问题不受固定新闻主题限制。结果由当前时点的实际检索产生。为用单个字母表示选文，最多展示前 25 条的标题、可用时间及资料类型，另有放弃选项。按时点固定种子打乱，隐藏原始名次。正文不会出现在选择提示中。系统只打开最后选中的一篇的一个片段。预测器看不到提问和排序分数。没有产生合法问题的时点也在分母中。
