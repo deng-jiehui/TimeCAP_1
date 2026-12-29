@@ -518,6 +518,24 @@ run_topic_control initiative_audit.py verify
 
 `shared_question/initiative/concentration/totals.csv` 区分分配次数、预测时点、历史时点和去重文章。重复阅读指同一任务、提问方式、训练种子和决策规则此前已经读过该文章，包括此前由自动查询读到的文章。`observed.csv` 只按重复与否、是否有第二条正向经验分解原始决策的核验得失。检查是在观察选择分布后增加的，不能用于方法筛选。
 
+## 把与自动检索的差值直接用于提问训练
+
+在冻结第一训练段 `initiative/feedback.json` 之后，`delegate_train.py` 对每个时点的三条新闻提案分别比较同一条自动请求。统一核验只有自主成功，就把实际生成的完整主题和搜索词作为较好输出，`DEFAULT` 作为较差输出。只有自动成功则方向相反。平局保留记录，不产生梯度。模型在下一时点可以生成新的自由查询、明确交给标准查询、或停止。前两项各查一次，停止不查，格式错误单列并沿用自动。训练用原有 9B 低秩更新、三个随机种子和严格的全球时间截断，不读取预测答案。
+
+随机对照按任务和同一时点的非平局条数分层，打乱整个时点的偏好符号。两边看见的提案、正负数量和优化步数相同。另用同一提示的未训练 9B 分开衡量提示的影响。两个可见历史分别有 87 和 125 次非平局比较，不能把这些次数理解为独立样本数。
+
+```bash
+# 延续本页 run_topic_control 和 3090 的 card 设置
+run_topic_control delegate_train.py test
+run_topic_control delegate_train.py register
+run_topic_control delegate_train.py fit --physical="$card"
+run_topic_control delegate_train.py check
+for method in paired shuffled initial; do
+    run_topic_control delegate_train.py "$method" --physical="$card"
+done
+run_topic_control delegate_train.py verify
+```
+
 ## 无需模型即可核对结果文件
 
 在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
