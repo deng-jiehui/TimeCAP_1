@@ -324,3 +324,28 @@ run_topic_control stable_report.py verify
 ```
 
 `question_stability/changes.csv` 给出每对提问的原比较、换一篇后的变化和两组归属。原文偏好的 73 对中有 43 对同向、8 对并列、22 对反转。预测得失的 22 对中有 14 对同向、8 对并列。两组各 57 对、重合 38 对。本次抽样未覆盖所有可能的对照子集，不能把不同训练种子当成不同抽样。配对不确定性按历史时点报告。
+
+## 需要在每个时点重新提问吗
+
+`fresh_queries.py` 固定当前的预测需求、标题范围、资料库、读一篇的预算及是否尝试检索，单独替换送入排序器的搜索词。包括自动检索、未训练、新旧提问策略、学习稳定偏好及同量随机训练。当前没有合法请求时三组都不执行。历史只在同一任务、提问者和训练种子内向前累积。
+
+- 用本期请求检索。
+- 复用上次有效请求，首次有效时三组相同。
+- 一直复用首次有效请求。后续只能查本期截止时点可见的资料，不能搬用首日的报道或预测。
+
+原文核验三组都对照本期问题。这个指标天然偏向能回答本期问题的提问，不能直接推断预测精度。预测器看不到搜索词。请求更新是否有助于降低预测损失，仅在允许使用真实反馈的训练任务上核对。固定的问题仍有机会因为新闻库变化，检索到新材料。先完成选文与问题稳定性研究，再复用它们的向量和读文缓存。
+
+```bash
+run_topic_control fresh_queries.py dry
+run_topic_control fresh_queries.py design
+run_topic_control fresh_queries.py prepare
+run_topic_control fresh_queries.py score --physical="$card"
+run_topic_control fresh_queries.py quote --physical="$card"
+run_topic_control fresh_queries.py verify
+run_topic_control fresh_report.py dry
+run_topic_control fresh_report.py freeze
+run_topic_control fresh_report.py report
+run_topic_control fresh_report.py verify
+```
+
+`fresh_requests/metrics.csv`、`paired.csv` 和 `outcomes.csv` 分别保存各项均值、对应时段配对结果和逐例检索变化。配对分析保留每个时点，按训练种子对齐。原问题的全部汇总必须复现。历史请求对照在训练期内完成，不涉及新增测试集评分。
