@@ -296,3 +296,31 @@ run_topic_control choice_position.py verify
 ```
 
 `search_result_choice/position/positions.csv` 保留每次分配，`paired.csv` 用同一日历时间块重抽样给出一致性变化的描述区间。
+
+## 哪些新闻问题值得让下一轮智能体学习
+
+先固定 `training_editions` 第一训练段 95 对提问文本。每个问题都有两种检索回报，一种读排序首条，一种由未训练的 9B 看同一批候选的标题后选一篇或放弃。对同一对提问，按原先目标分别计算优劣。原文目标取直接回答概率乘以引文能否核实，预测目标用同一常规背景下的半布里尔损失减少量。停止的预测价值为 0。两次都严格偏好同一条提问才保留。这个规则只作用于训练阶段。
+
+同时按任务和反馈目标分层，不看第二轮结果，在各层随机抽相同数量的旧样本。对照抽样种子固定，三次训练共享一次抽样。所有模型仍用相同提问模板、训练顺序、训练种子、优化参数、第二轮新闻目录、排序和冻结的 9B 阅读器。训练好的模型只提一个问题，最多读取一篇的一个片段。复用四个已有对照和完全相同的问答缓存。新问题向量写入单独的索引。常规背景无额外阅读，其预测损失减少量按定义为 0。
+
+```bash
+run_topic_control question_stability.py dry
+run_topic_control question_stability.py design
+run_topic_control question_stability.py fit --physical="$card"
+run_topic_control question_stability.py check
+for subset in consistent matched; do
+  run_topic_control question_stability.py "$subset" --physical="$card"
+done
+run_topic_control question_stability.py verify
+run_topic_control stable_reader.py embed --physical="$card"
+run_topic_control stable_reader.py prepare
+run_topic_control stable_reader.py score --physical="$card"
+run_topic_control stable_reader.py quote --physical="$card"
+run_topic_control stable_reader.py verify
+run_topic_control stable_report.py dry
+run_topic_control stable_report.py freeze
+run_topic_control stable_report.py report
+run_topic_control stable_report.py verify
+```
+
+`question_stability/changes.csv` 给出每对提问的原比较、换一篇后的变化和两组归属。原文偏好的 73 对中有 43 对同向、8 对并列、22 对反转。预测得失的 22 对中有 14 对同向、8 对并列。两组各 57 对、重合 38 对。本次抽样未覆盖所有可能的对照子集，不能把不同训练种子当成不同抽样。配对不确定性按历史时点报告。
