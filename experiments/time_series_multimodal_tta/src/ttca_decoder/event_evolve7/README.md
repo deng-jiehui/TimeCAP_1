@@ -536,6 +536,25 @@ done
 run_topic_control delegate_train.py verify
 ```
 
+训练提案和自动查询都受到同一发布时间过滤、检索器和单条阅读限制。沿用同一 9B 检查是否直接回答统一的预测问题并附有连续原文。所有查询动作先保存，再复用同一时点、同一材料和同一片段的判读。分析保留所有失败与放弃，不根据新增回答数换方案。该环节只检查新闻证据，没有新增预测评分。
+
+```bash
+# 在原始统一核验和格式回退分析完成后，复用现有阅读缓存
+run_topic_control delegate_read.py test
+run_topic_control delegate_report.py test
+run_topic_control delegate_report.py register
+run_topic_control delegate_read.py embed --physical="$card"
+run_topic_control delegate_read.py freeze
+run_topic_control delegate_read.py prepare
+run_topic_control delegate_read.py score --physical="$card"
+run_topic_control delegate_read.py quote --physical="$card"
+run_topic_control delegate_read.py verify
+run_topic_control delegate_report.py report
+run_topic_control delegate_report.py verify
+```
+
+`shared_question/delegation/` 下的 `schedule.csv` 记录每段可用反馈，`metrics.csv` 和 `paired.csv` 给出逐任务、等权和合并统计，`outcomes.csv` 区分实际动作、重复阅读和相对自动检索的核验得失。
+
 ## 无需模型即可核对结果文件
 
 在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
