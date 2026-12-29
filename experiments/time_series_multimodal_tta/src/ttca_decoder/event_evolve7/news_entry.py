@@ -58,6 +58,7 @@ def main(args):
         import dated_plan,dated_fit,dated_reader,dated_report,position_read,position_report
         import shared_judge,shared_fit,shared_reader,shared_report,syntax_fallback,initiative,initiative_policy
         import initiative_report,generation_quality,initiative_audit,delegate_train,delegate_read,delegate_report
+        import quotation_history,training_exposure
         print("Imports verified.",len(news_tables.names("later")),"primary and",len(topic_compare.NEW),"extra arms.")
         return
     if not args:raise SystemExit("Choose --source-check, --imports or a local program.")

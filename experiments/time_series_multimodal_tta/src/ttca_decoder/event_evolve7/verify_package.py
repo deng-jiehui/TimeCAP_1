@@ -222,6 +222,108 @@ def check_decisions(files):
     return dict(counts)
 
 
+def check_omission(files):
+    root="shared_question/initiative"
+    folder=root+"/concentration"
+    final=files.note(folder+"/observed")
+    setup=files.note(folder+"/design_check")
+    files.compare(folder+"/design_check.json",final["spec"]["check"])
+    files.compare(root+"/results.json",final["spec"]["results"])
+    files.compare(root+"/actions.json",setup["spec"]["decisions"])
+    files.compare(root+"/feedback.json",setup["spec"]["credit"])
+    files.compare("shared_question/second/matched.json",setup["spec"]["documents"])
+    files.tables(folder,setup["files"])
+    files.compare(folder+"/observed.csv",final["file"])
+    all_rows=files.rows(folder+"/assignments.csv")
+    counted=files.rows(folder+"/observed.csv")
+    deployed={(q["mode"],q["arm"],q["id"],q["seed"]):q for q in files.rows(root+"/outcomes.csv")}
+    ensure(len(all_rows)==107*3*4*2 and len(counted)==40,folder)
+    for r in all_rows:
+        key=(r["mode"],r["arm"],r["id"],r["seed"])
+        x=deployed[key]
+        ensure((x["action"]=="author")==(r["adopted"]=="True"),key)
+        ensure((x["article"],x["passage"])==(r["article"],r["passage"]),key)
+        if r["neighbor"]:
+            ensure(r["neighbor"]!=r["alternative"] and float(r["similarity_gap"])>=0,key)
+    checks=files.rows(folder+"/totals.csv")
+    ensure(len(checks)==10,folder)
+    for v in checks:
+        group=[r for r in all_rows if r["mode"]==v["mode"] and v["arm"]in(r["arm"],"pooled")]
+        used=[r for r in group if r["adopted"]=="True"]
+        ensure(len(group)==int(v["rows"])and len(used)==int(v["adopted"]),folder)
+        ensure(len(set(r["id"]for r in used))==int(v["origins"]),folder)
+        ensure(sum(r["alternative_positive"]=="True"for r in used)==int(v["supported_again"]),folder)
+        for part in ("repeat_article","next_positive"):
+            sub=[x for x in counted if (x["mode"],x["arm"],x["grouping"])==(v["mode"],v["arm"],part)]
+            ensure(len(sub)==2 and sum(int(x["decisions"])for x in sub)==len(used),folder)
+    return len(all_rows)
+
+
+def check_delegation(files):
+    folder="shared_question/delegation"
+    completion=files.note(folder+"/complete")
+    ensure(completion["labels"] is False,folder)
+    spec=completion["spec"]
+    for field,name in (("protocol","evaluation"),("actions","actions"),("inputs","read/need")):
+        files.compare(folder+"/"+name+".json",spec[field])
+    files.compare("shared_question/fallback/report.json",spec["anchors"])
+    for k,v in spec["answers"].items():
+        files.compare(folder+"/read/"+k+".json",v)
+    files.tables(folder,completion["files"])
+    plan=files.note(folder+"/evaluation")["spec"]
+    files.compare(folder+"/credited.json",plan["pairs"])
+    files.compare(folder+"/protocol.json",plan["inputs"])
+    files.compare("shared_question/initiative/feedback.json",files.note(folder+"/protocol")["spec"]["feedback"])
+    design=files.note(folder+"/credited")
+    files.compare(folder+"/schedule.csv",design["table"])
+    times=design["spec"]["slots"]
+    experience=files.note("shared_question/initiative/feedback")["observations"]
+    ensure(len(times)==107 and len(experience)==107,folder)
+    for uid, x in times.items():
+        eligible=[r for r in experience if r["end"]<x["cut"]]
+        pool=design["spec"]["groups"][x["history"]]
+        ensure(len(eligible)==x["available"] and x["latest"]<x["cut"],uid)
+        ensure(set(pool["ids"])=={r["id"] for r in eligible if any(r["credit"])},uid)
+        signs={(r["id"],key):v for r in eligible for key,v in
+                zip(("cold","alternative","explore"),r["credit"])if v}
+        pairs=pool["comparisons"]
+        ensure(len(pairs)==len(signs) and signs=={(r["id"],r["lead"]):r["paired"] for r in pairs},uid)
+        ensure(Counter((r["task"],r["paired"])for r in pairs)==
+               Counter((r["task"],r["shuffled"])for r in pairs),uid)
+    actions=files.note(folder+"/actions")
+    files.compare(folder+"/written.json",actions["spec"]["proposals"])
+    files.compare(folder+"/trained.json",files.note(folder+"/written")["spec"]["training"])
+    ensure(actions["utc"]<=files.note(folder+"/read/need")["utc"],folder)
+    ensure(not actions["spec"]["label_use"] and len(actions["records"])==749,folder)
+    assignments={(r["id"],r["route"]):r for r in actions["records"]}
+    rows=files.rows(folder+"/outcomes.csv")
+    panel={(r["id"],r["seed"],r["arm"]):r for r in rows}
+    ensure(len(rows)==len(panel)==107*len(SEEDS)*len(plan["planned"]),folder)
+    modes=Counter()
+    for (uid,b,g),r in panel.items():
+        a=panel[uid,b,"auto"]
+        ensure(uid in times and int(b)in SEEDS and g in plan["planned"],folder)
+        ensure((r["fallback"]=="True")== (not r["article"]),uid)
+        ensure(int(r["accepted"]=="True")-int(a["accepted"]=="True")==
+               int(r["agent_only"]=="True")-int(r["automatic_only"]=="True"),uid)
+        if g in ("auto","target"):continue
+        v=assignments[uid,g if g=="initial" else g+"_"+b]
+        ensure((r["requested"],r["article"],r["passage"])==(v["requested"],v["uid"],v["checksum"]),uid)
+        ensure(v["cut"]==times[uid]["cut"] and (not v["uid"] or v["published"]<=v["cut"]),uid)
+        if r["requested"]in ("invalid","delegate"):
+            ensure(all(r[k]==a[k]for k in ("article","passage","accepted")),uid)
+        if r["requested"]=="stop":ensure(not r["article"],uid)
+        if g=="paired":modes[r["requested"]]+=1
+    checks=files.rows(folder+"/metrics.csv")
+    for v in checks:
+        if v["task"]!="equal7":continue
+        same=[q for q in checks if q["arm"]==v["arm"] and q["task"] in TASKS]
+        ensure(len(same)==7 and sum(int(x["n"])for x in same)==107,folder)
+        for k in ("custom","accepted","automatic_only","agent_only"):
+            ensure(math.isclose(sum(float(x[k])for x in same)/7,float(v[k]),abs_tol=1.e-12),k)
+    return dict(modes)
+
+
 def validate(root,stage):
     files=ReadOnly(root)
     f1=main_comparison(files)
@@ -247,14 +349,17 @@ def validate(root,stage):
             ensure(Counter(tasks[i]for i in removed["target"])==Counter(tasks[i]for i in removed["sham"]),h)
     rescued=check_backstop(files)if stage>=4 else None
     choices=check_decisions(files)if stage>=5 else None
-    return dict(actions=choices,verified_files=len(files.checked),training_f1_percent=f1,chronology=counts,rescued=rescued,
+    omission=check_omission(files)if stage>=6 else None
+    direct=check_delegation(files)if stage>=7 else None
+    return dict(actions=choices,verified_files=len(files.checked),training_f1_percent=f1,chronology=counts,
+                rescued=rescued,inspected=omission,paired_choices=direct,
                 supplements=stage,scope="Existing training records only. No label lookup or scoring.")
 
 
 if __name__=="__main__":
     cli=ArgumentParser()
     cli.add_argument("--root",type=Path,default=DEFAULT)
-    options=("timing","ordering","calendar","shared","fallback","initiative")
+    options=("timing","ordering","calendar","shared","fallback","initiative","omission","delegation")
     cli.add_argument("--through",choices=options,default="initiative")
     arg=cli.parse_args()
     print(json.dumps(validate(arg.root,options.index(arg.through))))

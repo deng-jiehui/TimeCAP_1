@@ -555,12 +555,28 @@ run_topic_control delegate_report.py verify
 
 `shared_question/delegation/` 下的 `schedule.csv` 记录每段可用反馈，`metrics.csv` 和 `paired.csv` 给出逐任务、等权和合并统计，`outcomes.csv` 区分实际动作、重复阅读和相对自动检索的核验得失。
 
+## 检查同一条引文是否已读
+
+`quotation_history.py` 是在观察到重复引用后添加的审计。每个任务、提问方式、决策规则和种子各自按时间积累已经看到的正文片段，从当前训练段开始时清空。对原本通过核验的引文，在更早的所有实际阅读片段里检查连续匹配，统一空白，保留大小写。早先无需通过核验。自动和自主路径遵循同一判断。记录此前是否已经摘录过同一句，单独统计。它不能排除同一事实被改写，也不能证明旧事实已失效。
+
+`training_exposure.py` 检查第一段的训练信号是否也受重复引文影响。按当时实际探索路径，每个时点读取三条自主建议和一条自动建议，全部核对完成后才记为历史。记录同一方法、同一任务下全部已读材料两种范围。只核对原始训练反馈，所有对照和预测均保持原样。
+
+```bash
+run_topic_control quotation_history.py test
+run_topic_control quotation_history.py report
+run_topic_control quotation_history.py verify
+run_topic_control training_exposure.py audit
+run_topic_control training_exposure.py verify
+```
+
+第二段全量明细和配对区间在 `shared_question/quotation_history/`，第一段反馈对照在其下的 `training/`。这些附加检查只解释已观察的机制，不能替代前瞻实验。
+
 ## 无需模型即可核对结果文件
 
 在持有本轮归档的机器上从项目根目录执行。脚本只依赖 Python 标准库，按原始清单检查预测及汇总文件的哈希、样本配对、日期和种子，核对表内已有七项任务指标的均值。不读取原论文测试答案，不重新预测或评分。仅有仓库源码时不具备本地研究归档。
 
 ```bash
-python3 "$ex/verify_package.py" --through initiative
+python3 "$ex/verify_package.py" --through delegation
 ```
 
-可选 `--through timing`、`--through ordering`、`--through calendar`、`--through shared` 或 `--through fallback` 分别检查到重新提问、标题换位、按真实日期训练、统一核验、格式回退的步骤。其他服务器可用 `--root` 指向本轮归档根目录。清单可发现本地文件缺损和意外改动。
+可选 `--through timing`、`--through ordering`、`--through calendar`、`--through shared`、`--through fallback`、`--through initiative`、`--through omission`，分别检查到重新提问、标题换位、按真实日期训练、统一核验、格式回退、历史决策和历史依赖。`--through delegation` 还会核对自动查询与自主提案的实际训练反馈、时间可见性、交给自动检索时的内容一致性以及汇总比例。其他服务器可用 `--root` 指向本轮归档根目录。清单可发现本地文件缺损和意外改动。
