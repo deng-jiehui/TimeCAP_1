@@ -29,9 +29,7 @@ gpu() {
         *) return 2 ;;
     esac
     echo "$(date -u +%FT%TZ)" "GPU $physical" "$@"
-    nvidia-smi -i "$physical" --query-gpu=index,name,memory.free,utilization.gpu --format=csv,noheader,nounits |
-      awk -F, -v i="$physical" '$1==i && $2~/RTX 3090/ && $3+0>=22000 && $4+0<=5{good=1}END{exit !good}'
-    test -z "$(nvidia-smi -i "$physical" --query-compute-apps=pid --format=csv,noheader)"
+    bash "$here/ready_gpu.sh" "$physical" "$logical"
     CUDA_VISIBLE_DEVICES="$logical" bash "$runner" "$@" --physical="$physical"
 }
 

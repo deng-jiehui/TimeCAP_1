@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Execute one replay phase. No polling, scheduler or card fallback.
+# Execute one replay phase. Recheck idle telemetry at CUDA handoff, never switch cards.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 runner="$here/run.sh"
@@ -25,17 +25,24 @@ run_cpu() {
 run_gpu() {
     # ustc physical 0/1 -> logical 2/3. A new process also rechecks hardware and UUID before loading.
     echo "$(date -u +%FT%TZ)" "GPU $physical" "$@"
-    nvidia-smi -i "$physical" --query-gpu=index,name,memory.free,utilization.gpu --format=csv,noheader,nounits | awk -F, -v i="$physical" '$1==i && $2~/RTX 3090/ && $3+0>=22000 && $4+0<=5{good=1}END{exit !good}'
-    test -z "$(nvidia-smi -i "$physical" --query-compute-apps=pid --format=csv,noheader)"
+    bash "$here/ready_gpu.sh" "$physical" "$logical"
     CUDA_VISIBLE_DEVICES="$logical" bash "$runner" "$@" --physical="$physical"
 }
-run_gpu replay_retrieve.py embed "$phase"
+if [[ -s "$study/index/query_$phase.json" ]];then
+    run_cpu check_query_index.py "$phase"
+else
+    run_gpu replay_retrieve.py embed "$phase"
+fi
 if [[ "$phase" != fit ]];then
-    run_gpu replay_lora.py "$phase"
+    if [[ ! -s "$study/choices/$phase.json" ]];then
+        run_gpu replay_lora.py "$phase"
+    fi
     run_cpu replay_language.py "$phase" chosen
 fi
 run_cpu replay_retrieve.py search "$phase"
-run_gpu replay_read.py "$phase"
+if [[ ! -s "$study/evidence/$phase.json" ]];then
+    run_gpu replay_read.py "$phase"
+fi
 run_cpu replay_audit.py "$phase"
 case "$phase" in
     fit)
