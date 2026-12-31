@@ -61,7 +61,7 @@ def save_policy(t,stage,z,candidates,actions,config,start):
     path=folder/(t+'.npz')
     names=list(actions)
     record=dict(arms=names,ids=z['ids'],ix=z['ix'],dates=z['dates'],times=z['times'],
-          before=candidates[0],after=candidates[1],
+          before=candidates[0],after=candidates[1],title_step=candidates[2],
           **{k:np.stack([result[k] for result in actions.values()])for k in STATS})
     if path.exists():
         with np.load(path,allow_pickle=False) as prev:
@@ -105,7 +105,7 @@ def train(stage):
         masked=combine(repeat(when,stage,TITLE,False),todo,TITLE)
         for t,z in todo.items():
             decisions=forecast(z,actual[t],masked[t],placebo[t])
-            digests[t]=save_policy(t,stage,z,actual[t],decisions,signature,start)
+            digests[t]=save_policy(t,stage,z,(*actual[t],masked[t][1]),decisions,signature,start)
         cohort.cache_clear()
     publish(folder/'complete.json',dict(spec=signature,tasks=digests,schedule=timing,seconds=monotonic()-start,utc=utc()))
 
