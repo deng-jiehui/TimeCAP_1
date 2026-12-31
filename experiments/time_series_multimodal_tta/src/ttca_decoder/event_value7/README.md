@@ -175,3 +175,39 @@ bash run.sh value_again.py cal
 bash run.sh value_mosaic.py --offline
 bash run.sh value_mosaic.py --minutes 30
 ```
+
+## 从上一时点起追踪新消息
+
+同一查询在原索引和新增时间约束下各运行一次。后者只在当前可见的档案中，保留上一个不同预测时点（含）之后、此次截止时点（不含）之前可用的报道。正文一致的转载取索引内最早可用的一份。若原件已不在当期目录中，无法保证历史上从未出现过。所有策略共享索引、时钟、读者和字数上限。另存的相似度、报道量和来源分布是独立的诊断输入。遮蔽正文时不得沿用这些正文派生特征。固定常规读数重用、只看标题以及只利用旧版本都单列，不把加强原预测算作搜索贡献。
+
+公开观测的下载地址与时钟记录在各自的适配器里。历史报价采用 [HistData 的固定美东标准时](https://www.histdata.com/f-a-q/)，等该分钟结束再加五分钟才允许使用。[Cboe 波动率日值](https://www.cboe.com/tradable_products/vix/vix_historical_data/)在记录日的零时 UTC 加 48 小时后才可见。两者是事后归档数据，无法排除历史修订。雷达使用 [IEM N0R](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/) 的地理网格和反射率色表。文件存档修改时间若不能验证，整帧弃用。空白回波不当成无雨标签。两个时刻的图片只用于计算截至当时的位移和局部强度变化。
+
+站点公告按同一个发布版本、同一套读数，分别提取原时钟日和标注目标日的字段。历史温度对齐可能造成二者相差一天。选择目标日前可见的版本时，仍以更早的截止时刻为准。任何目标区间以外的观测都不能充当答案。先存预测再评分，以下命令均不读取尾段标签。
+
+```bash
+for p in fit cal review; do
+  bash run.sh value_last.py "$p"
+  bash run.sh value_frontier.py "$p" index
+done
+bash run.sh value_promise.py
+bash run.sh value_wire.py
+bash run.sh value_marketwire.py
+bash run.sh value_mosaic.py --minutes 150
+bash run.sh value_raster.py
+bash run.sh value_windowfeed.py releases
+bash run.sh value_raster.py --paired
+bash run.sh value_windowfeed.py transport
+```
+
+以下步骤用于补读新命中的提示。先生成本段所依赖的查询和原版阅读结果，再按实际空闲的卡，在每次加载前执行设备核验。示例使用物理卡 0，对应逻辑卡 2。若使用物理卡 1，对应的两个数字应分别改为 1 和 3。校准和尾段的额外复用清单须包含已完成的各原有组，读取时仍按提示哈希去重。
+
+```bash
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_frontier.py fit consume --physical=0
+bash run.sh value_frontier.py fit view
+for p in cal review; do
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_frontier.py "$p" consume --prior catalogue/experience catalogue/joint catalogue/constraint catalogue/facts initial/joint --physical=0
+  bash run.sh value_frontier.py "$p" view
+done
+```
