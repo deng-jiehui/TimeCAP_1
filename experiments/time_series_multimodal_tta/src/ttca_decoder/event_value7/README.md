@@ -243,3 +243,27 @@ done
 ```
 
 单源结果均为校准段的机制诊断。没有事前选定该源时，不能把表现最好的行解释为政策能取得的成绩。检索索引的数量、分布、相似度以及过去可用的相邻版本分别作为对照，正文遮蔽后也要一起遮掉由正文派生的量。
+
+### 可核对的正文与数值
+
+同一条请求只返回一个段落。先按发布时间、有效期、地区与正文指纹复核，再对实际返回的版本查表。逐个从正文分隔符取出数值，要求键名、顺序、缺测标记和精度完全一致。初版子串检查有前缀歧义，独立校验会拒绝短数字匹配长数字。仅在该校验通过后使用对应的数值实验。没有对应的正文时单独记录未发起、格式错误、没有命中、无法解析与有证据但保留原判。此前发布日期和历史预期必须单独成组。
+
+```bash
+bash run.sh value_dispatch.py
+bash run.sh value_literal.py
+for p in fit cal review; do bash run.sh value_incremental.py "$p"; done
+bash run.sh value_opening.py
+for p in cal review; do
+  history=()
+  for policy in joint experience facts constraint; do
+    bash run.sh value_pairsearch.py "$p" retrieve --policy "$policy"
+    bash ../event_replay7/ready_gpu.sh 0 2
+    CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairsearch.py "$p" read --policy "$policy" --physical=0 --prior "${history[@]}"
+    bash run.sh value_pairsearch.py "$p" collect --policy "$policy"
+    history+=("$policy")
+  done
+done
+bash run.sh value_opening.py --extended
+```
+
+以上仅比较训练期内部校准段上的机制，不以多组中的最高分计算正式区间。读取最后一段的函数只保存预测，不打开这一段的答案。
