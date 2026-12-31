@@ -1,0 +1,5 @@
+-r ../event_replay7/requirements.txt
+beautifulsoup4
+requests
+pypdf
+lxml
