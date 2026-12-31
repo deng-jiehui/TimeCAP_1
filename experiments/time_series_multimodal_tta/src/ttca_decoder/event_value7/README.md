@@ -211,3 +211,35 @@ for p in cal review; do
   bash run.sh value_frontier.py "$p" view
 done
 ```
+
+## 联合搜索新闻和观测
+
+在 4,893 个可预测时点生成查询。档案增加 20,872 个版本标识。这里按完整版本去重，同内容的转发在每个预测时点再按正文去重。小时预报来自 [NOAA 历史公告](https://vlab.noaa.gov/web/mdl/lamp-archived-bulletins)，[技术说明](https://www.weather.gov/media/mdl/pub/lamp_hrrr_ams_new_orleans_1_6_16_final.pdf)给出了通常的播发延迟。实验保守地加 90 分钟，这仍是估计到达时间。使用 16 时和 22 时 UTC 的公告，控制发布日期后取共同覆盖的前 18 个小时。24 小时对照只能和上一份完整日预报比较，两者目标日不同。原始报文始终保留在本地。6 小时降水概率按时段结束小时处理，逐小时降水概率仅对其标注时刻有效。
+
+主检索对于整天预报要求与标注目标日重叠，只收全长覆盖的版本。小时公告缺少季节字段时保持缺失。报价额外留一分钟使发布严格早于截止。模型在既定的生成长度内自由编写英文检索词。机构、产品、站点和数值列由原始档案决定。对相同文本只有一个搜索工具和一个阅读器。每次调用最多返回一个 1,500 字符以内的段落。原有正文较长时按原文的连续段落搜索，结构化资料返回有记录出处的表格摘要。相关性检索可能命中无关资料，这仍计入总预算。
+
+校准阶段探索新公报和只看历史的强对照。顺序如下。重复执行下载工具时只校验已有文件，年度档案在本地保留，不能上传。
+
+```bash
+bash run.sh value_airhour.py
+bash run.sh value_bulletin.py
+bash run.sh value_hourcard.py
+bash run.sh value_before.py
+bash run.sh value_publications.py build
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_publications.py embed --physical=0
+for p in cal review; do bash run.sh value_freshtrial.py "$p"; done
+for p in cal diagnose fit review; do
+  bash run.sh value_receipts.py releases "$p"
+  bash run.sh value_receipts.py transport "$p"
+  for k in issue pulse release local; do bash run.sh value_horizon.py "$k" "$p"; done
+done
+for p in fit cal review; do
+  bash run.sh value_pairsearch.py "$p" retrieve
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairsearch.py "$p" read --physical=0
+  bash run.sh value_pairsearch.py "$p" collect
+done
+```
+
+单源结果均为校准段的机制诊断。没有事前选定该源时，不能把表现最好的行解释为政策能取得的成绩。检索索引的数量、分布、相似度以及过去可用的相邻版本分别作为对照，正文遮蔽后也要一起遮掉由正文派生的量。
