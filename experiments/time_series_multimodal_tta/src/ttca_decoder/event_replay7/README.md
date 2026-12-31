@@ -87,6 +87,10 @@ bash "$runner" read_direct.py freeze
 bash "$runner" replay_predict.py freeze
 bash "$runner" joint_replay.py score
 bash "$runner" joint_replay.py check
+bash "$runner" replay_table.py
 ```
 
 归档存于 runs_timecap_ttca 下的 timecap_event_replay7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26。baseline/preflight.csv 提供基础预测器预检，learn/feedback.csv 为真实训练信号，choices 下的文件在查阅原文前落盘，calibration/grid.csv 为仅包含校准期的选择记录，forecasts/audit.csv 提供回退和改判数。evaluation 下的 metrics.csv、seeds.csv、paired.csv、changes.csv、use.csv 和 trace.csv 分别记录方法均值、逐种子结果、配对时间块区间、证据及判决差异、阅读次数与配对变化。
+
+
+若索引、学习段两份提问及实验登记已经完成，可用同一目录的 `bash finish_replay.sh` 一次执行后续步骤。它先等本次学习和校准提问释放文件锁，核实已有产物，剩余工作分配给物理 0、1 两张 3090，最后统一冻结和统计。请勿同时手动执行相同步骤。每次启动使用不同的日志文件，忙卡或中断时保留缓存，遇到依赖缺失或校验失败停止。只有日志中的 finish 完成标记、两组冻结记录、evaluation/complete.json 和 ablation.md 同时存在，才表示整轮结束。
