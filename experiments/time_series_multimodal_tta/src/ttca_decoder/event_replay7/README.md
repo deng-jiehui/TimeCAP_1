@@ -32,6 +32,10 @@
 
 主表对七个任务等权。给出各任务宏 F1、κ、平衡准确率、AUROC 和三个训练种子的均值及样本标准差。按共享日期做配对循环时间块抽样，20,000 次，主块长 8，另报告 4 与 16。六个主比较报告原始及多重校正的区间。精确 McNemar 检验按同一时点的三个种子多数票计算。单条确定性生成只运行一次。这里的区间描述重复开发中的不确定性，不能证明在独立时段通过了验证。
 
+## 补充检验，直接改写查询
+
+学习段的 631 次首问全部可解析，去掉日期和大小写等差异后，从 454 种写法降到 239 种。出现这种集中现象后，在取得训练奖励之前另行登记了直接生成组。将同一批更新过的模型参数用于逐词生成，允许直接写出两个候选之外的新搜索词。该组不先读候选或历史比较期的正文，不依赖另一组查询，按三个训练种子分别执行。它与学习选题的主组共用已登记的检索器、时间边界、阅读器和证据权重。相同阅读提示复用缓存。额外给出只留标题和固定强度的结果。新增比较单独标明，保留原六个主比较和校正口径。
+
 ## 运行环境
 
 沿用相邻 event_evolve7 的依赖和历史归档。需保留原训练窗口、event_policy7 的摘要、event_delta7 已有背景与 TimeCAP 9B 参考预测、event_free7 的完整文本归档及其签名、两个模型的本地文件。研究分支只提交代码、依赖和说明，不提交正文、预测、标签、模型或本地缓存。单卡使用共享启动器，物理 0 对应逻辑 2，物理 1 对应逻辑 3。它只接受这两张 RTX 3090。加载权重前核验型号、空闲显存、进程和可见设备。
@@ -50,6 +54,10 @@ bash "$runner" test_predictions.py
 bash "$runner" replay_lora.py test
 bash "$runner" replay_score.py test
 bash "$runner" replay_score.py register
+bash "$runner" replay_audit.py archive
+bash "$runner" write_direct.py register
+bash "$runner" joint_replay.py test
+bash "$runner" joint_replay.py register
 bash "$runner" replay_index.py --physical="$card"
 for phase in fit calibrate replay
 do
@@ -64,15 +72,21 @@ do
     fi
     bash "$runner" replay_retrieve.py search "$phase"
     bash "$runner" replay_read.py "$phase" --physical="$card"
+    bash "$runner" replay_audit.py "$phase"
     case "$phase" in
         fit) bash "$runner" replay_feedback.py
              bash "$runner" replay_lora.py fit --physical="$card" ;;
         calibrate) bash "$runner" replay_predict.py calibrate ;;
-        replay) bash "$runner" replay_predict.py freeze ;;
+        replay) bash "$runner" write_direct.py generate --physical="$card" ;;
     esac
 done
-bash "$runner" replay_score.py score
-bash "$runner" replay_score.py check
+bash "$runner" read_direct.py embed --physical="$card"
+bash "$runner" read_direct.py search
+bash "$runner" read_direct.py read --physical="$card"
+bash "$runner" read_direct.py freeze
+bash "$runner" replay_predict.py freeze
+bash "$runner" joint_replay.py score
+bash "$runner" joint_replay.py check
 ```
 
 归档存于 runs_timecap_ttca 下的 timecap_event_replay7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26。baseline/preflight.csv 提供基础预测器预检，learn/feedback.csv 为真实训练信号，choices 下的文件在查阅原文前落盘，calibration/grid.csv 为仅包含校准期的选择记录，forecasts/audit.csv 提供回退和改判数。evaluation 下的 metrics.csv、seeds.csv、paired.csv、changes.csv、use.csv 和 trace.csv 分别记录方法均值、逐种子结果、配对时间块区间、证据及判决差异、阅读次数与配对变化。
