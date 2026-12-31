@@ -1,5 +1,8 @@
 """Verify denominators and counterfactual control checks on artificial, label-free records."""
 import unittest
+from unittest.mock import patch
+from collections import defaultdict
+import query_effects as q
 import numpy as np
 from query_effects import reader_difference, preference_signs, TASKS
 from query_effects import (compare, inspect, request_text, BASE, MAIN, FRESH, AUTOMATIC, SHUFFLE,
@@ -51,6 +54,24 @@ class Effects(unittest.TestCase):
         self.assertEqual(x['becomes_insufficient'], 1)
         self.assertEqual(x['different_direction'], 1)
         self.assertEqual(sum(x.values()), 3)
+
+    def test_same_article_two_valid_passages(self):
+        rows = defaultdict(list)
+        doc = dict(body='firstsecond', ranges=[(0, 5), (5, 11)], ts=7200)
+        docs = {'doc': doc}
+        views = {k:dict(part=q.S, task=TASKS[0], cut=10800, start=14400, items=['doc']) for k in 'ab'}
+        a = example()
+        a['hash'] = np.array([[q.signature(x), ''] for x in ('first', 'first', 'second')])
+        with patch.object(q, 'ROUTES', [INIT]), patch.object(q, 'file_at', return_value=36000):
+            q.check_sources(rows,TASKS[0],list('ab'),{INIT:a},docs,views)
+            verified = next(q.source_summary(rows,docs))
+            self.assertEqual((verified['documents'], verified['passages'], verified['hours_median']), (1,2,1))
+            doc['ts'] = 10800
+            with self.assertRaises(AssertionError):
+                q.check_sources(rows,TASKS[0],list('ab'),{INIT:a},docs,views)
+        doc['body'] = 'thirdsecond'
+        with self.assertRaises(AssertionError):
+            list(q.source_summary(rows,docs))
 
     def test_training_signs(self):
         cases = [dict(task=TASKS[0], first=a, second=b, direction=int(np.sign(a-b)))

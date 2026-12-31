@@ -7,6 +7,9 @@ from replay_feedback import CREDIT
 from replay_lora import MODEL_MARK
 from replay_plan import BASE, INIT, ALT, MAIN, SHUFFLE, AUTOMATIC, TARGET, ARMS
 from replay_retrieve import actions_path
+from replay_archive import archive, signature, file_at
+from replay_data import SPEC
+from collections import defaultdict
 from replay_language import simple
 from replay_read import file
 from replay_score import DONE, FINAL
@@ -189,15 +192,53 @@ def inspect(task, routes, words, raw):
             untouched=int((a['p'] == routes[BASE]['p']).all(-1).sum()))
 
 
+def check_sources(items, task, ids, methods, docs, views):
+    """Match each frozen hit to the actual archive version that was available before the cutoff."""
+    for a in ROUTES:
+        m = methods[a]
+        for i, uid in enumerate(ids):
+            view = views[uid]
+            assert view['part'] == S and view['task'] == task and view['cut'] <= view['start']
+            for j in range(len(SEEDS)):
+                doc_id = m['article'][j,i]
+                if not doc_id:
+                    assert m['status'][j,i] != 'search'
+                    continue
+                assert doc_id in view['items']
+                doc = docs[doc_id]
+                age = view['cut'] - doc['ts']
+                assert 0 < age <= file_at(doc)
+                row = (doc_id, m['hash'][j,i], age / 3600)
+                items[task,a].append(row)
+                items[SPEC[task]['calendar'],a].append(row)
+
+
+def source_summary(items, docs):
+    hashes = {}
+    for (scope,arm), rows in items.items():
+        for doc_id, body, _ in rows:
+            if doc_id not in hashes:
+                doc = docs[doc_id]
+                hashes[doc_id] = {signature(doc['body'][lo:hi]) for lo,hi in doc['ranges']}
+            assert body in hashes[doc_id]
+        articles, spans, ages = zip(*rows)
+        lo, median, hi = np.quantile(ages, [.25,.5,.75])
+        yield dict(scope=scope, arm=arm, reads=len(rows), documents=len(set(articles)),
+                   passages=len(set(spans)), hours_q25=lo, hours_median=median, hours_q75=hi,
+                   hours_min=min(ages), hours_max=max(ages))
+
+
 def run():
     entries, raw = inputs()
     with (FINAL / 'changes.csv').open(encoding='utf-8-sig') as f:
         recorded = {(r['task'], r['left'], r['right']): r for r in csv.DictReader(f)}
     summary, pairs, seen = [], [], set()
+    db, items = archive(), defaultdict(list)
     for t in TASKS:
         ids, methods = frozen(t)
         assert not seen.intersection(ids) and len(set(ids)) == len(ids)
         seen.update(ids)
+        check_sources(items, t, ids, methods, db['docs'], db['views'])
         texts = {a: request_text(ids, entries, a, methods[a]) for a in ROUTES}
         summary.extend(inspect(t, methods, texts, raw))
         for a, b in PAIRS:
@@ -213,7 +254,8 @@ def run():
     assert read(MODEL_MARK)['spec']['credit'] == sha(CREDIT)
     signs = preference_signs(read(CREDIT)['cases'])
     outputs = {k: table(REPORT / k, rows) for k, rows in [('routes.csv', summary),
-               ('changes.csv', pairs), ('preferences.csv', signs)]}
+               ('changes.csv', pairs), ('preferences.csv', signs),
+               ('sources.csv', list(source_summary(items,db['docs'])))]}
     publish(REPORT / 'verified.json', dict(scores=sha(DONE), credit=sha(CREDIT), code=sha(Path(__file__)), outputs=outputs,
             positions=len(seen), assignments=len(seen)*len(SEEDS), targets_read=False))
     print('Matched frozen retrieval and forecast records for', len(seen), 'time points and', len(pairs), 'contrasts.')
