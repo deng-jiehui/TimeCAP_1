@@ -127,3 +127,9 @@ bash "$EY/run.sh" mention_audit.py \
   --term healthcare_mortality '\bpneumonia\b|\binfluenza\b|\bflu\b' \
   --term healthcare_positive '\binfluenza\b|\bflu\b'
 ```
+
+### 偏好奖励与改判方向复查
+
+在本目录运行 `bash run.sh feedback_review.py`。需要已完成联合评分和 `query_effects.py` 核验。程序在 `diagnosis/cost.csv` 中统计两条查询都损害背景概率的训练对数，在 `diagnosis/directions.csv` 中对照已有多数票和改对、改错标志。两项均只做诊断，不选择新的查询、参数或阈值。
+
+对每一个训练时点，设更新为 $p+\alpha d$，已保存的奖励为 $R=2\mathbb E[(y-p)^\top d]$，期望取不同训练种子的均值。按各类别平方误差之和的一半定义布里尔损失，平均损失变化恰为 $(-\alpha R+\alpha^2\mathbb E\lVert d\rVert^2)/2$。因此无须重新读标签即可核对平均概率损失。若两个奖励都为负，两条路径都会增加平均概率损失，即使它们之间有明确的偏好次序。这项结论不等同于宏 F1 变化。
