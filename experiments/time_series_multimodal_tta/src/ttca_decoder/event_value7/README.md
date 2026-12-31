@@ -144,3 +144,34 @@ bash run.sh value_views.py cal --policy facts
 bash run.sh value_facttrial.py cal
 bash run.sh value_fulfillment.py cal
 ```
+
+## 提问偏离、公告修订和常规信息复读
+
+学习到的字段容易在改写时丢失。把事先提出的核验字段放在生成词之前，只提交一次查询。另测不带线索的生成、同一字段加初始生成、自动填入字段及打乱学习回报。区分“不同文档”和“新段落”，不同出版物也可能给出相同原文。字段原样出现、原文包含能读取的数值、数值真的改变预测是三步不同的检查。简单的更新方向正确也可能来自标题或对同一地区的长期偏置，须检验移除当前正文后的效果。
+
+配对公告检查同一机构、同一地点、同一字段与同一有效时间。对当前时钟和提前 12 小时的时钟各取当时最近一份可用的预报，发布缓冲为 30 分钟。依据[发布说明](https://www.weather.gov/media/notification/dir/PFM_Specifications.pdf)，多小时累计量用时段末端对齐，单时刻的量直接按印刷时钟对齐。列上没有提及某现象仅表示没有提及。无法严格配对时不计算修订。对原数据中其他发布序列，逐期变化只作敏感性分析。用已进入固定背景的数值训练第二个读者属于无新增信息控制。对照检查中即使出现高分也不能记为搜索收益。
+
+[区域雷达档案](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/)使用历史文件时间和地理参考，按一份原始扫描覆盖的多个地区复用，文件缺失、发布过晚或版本时钟不明确时不可作为可见证据。雷达反射率不等同于地面降雨。数据提供方在 2014 年 7 月修改了杂波清理流程，跨时期适用性需要单独核对。
+
+```bash
+bash run.sh test_announcements.py
+bash run.sh value_protected.py cal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_extend.py cal constraint embed --physical=0
+bash run.sh value_dense.py search --stage cal --policy constraint
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dense.py read --stage cal --policy constraint --prior joint --physical=0
+bash run.sh value_views.py cal --policy constraint
+bash run.sh value_matched.py cal
+bash run.sh value_matched.py cal --soft
+bash run.sh value_clauses.py cal
+bash run.sh value_sieve.py
+bash run.sh value_clauses.py cal --policies standard facts constraint
+bash run.sh value_sieve.py --policies standard facts constraint
+bash run.sh value_vintages.py
+bash run.sh value_updates.py
+bash run.sh value_changes.py cal
+bash run.sh value_changes.py cal --single
+bash run.sh value_newscheck.py
+bash run.sh value_again.py cal
+bash run.sh value_mosaic.py --offline
+bash run.sh value_mosaic.py --minutes 30
+```
