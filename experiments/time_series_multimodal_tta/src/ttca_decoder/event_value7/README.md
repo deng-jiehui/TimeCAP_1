@@ -19,3 +19,40 @@
 固定常规背景、只改原决策的无搜索组、仅问题与问题加摘要两种自动查询、拥有同等拒绝权的强自动组、未训练自由查询、学习选题、强制搜索、禁止保留、遮蔽正文和打乱反馈均须同样本核对。遮蔽保留可用时间、发布机构、标题，屏蔽正文及其派生分数。用同一搜索词和索引测量遮蔽正文，另用相同阅读预算的对照检验检索本身。若搜索总量不同，还要报告限额对照。没有完全匹配的干预时明确不可分离的分量。
 
 主要指标为七任务等权宏 F1，另报告逐任务 κ、平衡准确率、AUROC、Brier、三种子标准差、改对和改错数、精确 McNemar 检验。配对时间块自助抽样 20,000 次，同一时钟共同重采样。沿用主块长 8，检查 4 和 16。主要比较包括固定背景、校准期最强匹配自动组及遮蔽正文。报告多重校正后的区间。三种子同向、相对两项主要基线的校正区间下界都大于零且不同块长方向一致，才称本轮有稳定提点。若要归因于自主提问，还需排除单纯校准、少搜以及标题线索。任何历史结果都不能代替新样本或原论文测试结论。
+
+## 搜索与保留的配对实验
+
+每个时点先在相同的 9B 上提出开放问题和备选问题。原始候选和 STOP 使用完全相同的初始提示重新计算条件似然。训练只更新最后一个 MLP 下投影的秩 8 低秩参数，固定学习率 0.0002、批量 2、3 轮。下一批只加入新成熟的经验。另有同任务同可用性内打乱反馈和移除 STOP 的对照。正常、打乱及无 STOP 都训练三个种子。实际选择用更新前后的平均词元对数似然差。独立的重新写词实验把更新直接用于自回归生成。
+
+- 纯正文实验将正文连同来源和标题的读数与单看来源和标题的读数作对数比，再把增量加入常规预测。将正文遮掉时两次读数相同，故该消融必然回退。另有可自由使用标题预测的组，检验这个机械回退的局限。
+- 历史均值只能使用该策略在过去时点实际打开过的证据。历史均值替换组和上一时点替换组沿用主组采纳位置，只作机制拆解，不能视作完全没有看到本次证据的可部署算法。
+- 训练新措辞的直接干预保留无效返回。固定可发出查询的时点做同预算对照。训练期用另外两条自动查询对同一文章读数做交叉检查。观察到候选内容相同的时点仍纳入分母。限制为一次查询不代表生成开销相同。
+
+拟合和校准时依次运行以下命令。GPU 命令以本机物理 0 举例，需要先核验空闲、型号和 UUID。物理 1 对应逻辑 3，两种映射不可交叉。预测历史尾段时将下列校准命令的 cal 改为 review。尾段不自动评分。
+
+```bash
+bash run.sh test_value.py
+bash run.sh test_utility.py
+bash run.sh value_quality.py
+bash run.sh value_examples.py
+for split in fit cal ; do
+    CUDA_VISIBLE_DEVICES=2 bash run.sh value_capture.py "$split" --physical=0
+    CUDA_VISIBLE_DEVICES=2 bash run.sh value_read.py "$split" --physical=0
+    bash run.sh value_panel.py "$split"
+    bash run.sh value_check.py "$split"
+done
+bash run.sh value_lessons.py cal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_adapter.py cal --physical=0
+bash run.sh value_policy.py cal
+bash run.sh value_actions.py cal
+bash run.sh value_agent.py cal
+mode=joint
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_generate.py cal "$mode" --physical=0
+bash run.sh value_extend.py cal "$mode" register
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_extend.py cal "$mode" embed --physical=0
+bash run.sh value_extend.py cal "$mode" search
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_extend.py cal "$mode" consume --physical=0
+bash run.sh value_phrasing.py cal "$mode"
+```
+
+依赖已有的原训练期快照与本地模型。提案计数以 proposals/verified 的逐条提示和答案哈希为准。原始事件库保持不变。质量检查保存单独的历史周报补充版本，不回填旧分数。标题与正文完全无重叠词只是核查线索。搜索 API 只用于发现公开来源，不可直接把摘要或后来的搜索结果加入当时证据。
