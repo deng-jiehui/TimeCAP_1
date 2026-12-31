@@ -1,0 +1,78 @@
+# 根据过去的预测得失选择要查的新闻
+
+这轮复用原七项训练数据。问题是，在读一篇的预算下，智能体能否在检索前就选出一个有助于预测的问题。没有重新选择常规信号源。原论文的测试答案与训练集最后五分之一均不在本轮读取范围。
+
+## 时间与数据
+
+| 阶段 | 样本数 | 用途 |
+|---|---:|---|
+| 原训练集前段中的支持集 | 1,906 | 已有常规预测器的历史支持 |
+| 较早学习段 | 631 | 预检、提出问题、检索以及提问偏好训练 |
+| 校准段 | 643 | 在已取得的预测结果上选定证据强度 |
+| 历史比较段 | 1,067 | 冻结所有预测后统一回看，已经在旧研究中使用过 |
+
+切分沿用原训练期的 60/20/20，前 60% 内再按时间划分 60/20/20。表中没有列入边界间隔。所有学习和校准数据必须在目标时段开始之前已经结束。不同任务可以共享早先的经验，不能借用日期更晚的反馈。二十个天气样本的实际资料截止日比目标日早一天，保留这两个时间，不向后移动截止时点。
+
+本轮根据固定常规背景模型在较早学习段的预测确定适用范围。采用保持类别边缘分布的 10,000 次置换，要求正 κ、单侧 p 小于 0.05、类别齐全且超过 30 例。小样本只做诊断。纽约、旧金山、休斯敦、日经满足要求。其余三项照常输出预测和统计，不用于提问奖励和权重选择。此前研究的预检名单另行统计。
+
+## 智能体学习的对象
+
+1. 冻结的 9B 读取序列摘要、常规输入名称、预测先验和时窗，自由写一条新闻查询。第二次只看到第一个提问，不知道它查到了什么，可以另提一个方向。允许放弃。没有固定的主题或来源列表。
+2. 学习段实际执行这两条查询。两条都命中且正文片段不同，才有可能产生训练偏好。预测器读一段原文，输出对所有候选类别的证据质量以及“证据不足”的概率。它看不到问题作者、搜索词或检索排名。
+3. 设原预测为 p，把类别证据质量记作 q，剩余概率为证据不足。更新方向 d 等于 q 减 p 乘 q 的分量和。有界更新为 p 加 αd。当全文没有可用证据时，更新精确为零。对真实类别指示向量 y，奖励 2(y−p)·d 衡量加入少量该证据时平方概率损失下降的速度。各训练种子先算奖励再平均。相同片段及相同得分均无偏好。
+4. 只更新写查询的 9B 最后一层下投影的秩 8 低秩参数。每个历史前缀使用三个训练种子 2022、2024、2026，学习率 0.0002，批大小 2，更新三遍。另训练一组在同任务内打乱偏好方向的对照，保持正负数量。没有更新常规分类器、向量模型或证据阅读器。
+5. 在此后的时点，冻结的 9B 仍提出两个自由问题。训练后的参数对两条完整查询的逐词平均对数概率变化进行比较，在打开任何正文之前选一个。第一条主动停止时尊重停止。第一条解析失败才尝试可用的第二条。选题更新改变最终发出的查询。主实验不把参数更新解释成从头生成两次新文本。
+6. 登记选择后再取得所有消融路径所需的结果，重复的提示只执行一次。主策略最多读取一篇的一段。两个问题都执行的成本属于训练和离线对照，提问及比较所需的额外计算另计。
+
+## 相同预算下比较
+
+归档含 16,986 篇有正文的新闻、地方预报讨论、其他通报及公开声明，其中相同全文在同一时点只保留一次。搜索覆盖 120,648 个有重叠的片段。同一机构的地区性材料按公告元数据限制适用范围。当地短时通报最多回看 12 小时，其他消息 14 天。保留先于截止时间的版本，不能视为覆盖全网。向量来自本地 Qwen3-Embedding-0.6B，查询与正文另计算当期词项匹配。原文存放在本地缓存中。每次读至多 1,500 个正文字符及标题，标题组只保留可用时间、发布者和标题。
+
+两种自动检索分别使用目标问题加历史摘要、仅目标问题。还有固定背景、未训练首问、第二问、打乱偏好、保留标题、同样读取次数、自动补位以及分别校准各自证据强度等对照。所有策略共用同一时点进入预测前的 64 步决策历史，防止前一天不同的决策被误算成今天新闻的作用。统一强度在较早完整的校准段按主组和两种自动组的平均宏 F1 选择，同分看 AUROC，再同分用更小强度。只在比较以前设定过的候选值中选择。未经选择的 1/4 强度另列。
+
+主表对七个任务等权。给出各任务宏 F1、κ、平衡准确率、AUROC 和三个训练种子的均值及样本标准差。按共享日期做配对循环时间块抽样，20,000 次，主块长 8，另报告 4 与 16。六个主比较报告原始及多重校正的区间。精确 McNemar 检验按同一时点的三个种子多数票计算。单条确定性生成只运行一次。这里的区间描述重复开发中的不确定性，不能证明在独立时段通过了验证。
+
+## 运行环境
+
+沿用相邻 event_evolve7 的依赖和历史归档。需保留原训练窗口、event_policy7 的摘要、event_delta7 已有背景与 TimeCAP 9B 参考预测、event_free7 的完整文本归档及其签名、两个模型的本地文件。研究分支只提交代码、依赖和说明，不提交正文、预测、标签、模型或本地缓存。单卡使用共享启动器，物理 0 对应逻辑 2，物理 1 对应逻辑 3。它只接受这两张 RTX 3090。加载权重前核验型号、空闲显存、进程和可见设备。
+
+以下命令从项目根目录执行。遇到中断先查看运行目录对应的完成标记。有完成标记时保留已有结果。没有标记的模型调用复用相同提示的缓存。提问、文章向量和低秩参数分别存储，可以分阶段执行。
+
+```bash
+set -euo pipefail
+runner=experiments/time_series_multimodal_tta/src/ttca_decoder/event_replay7/run.sh
+card=0
+bash "$runner" replay_data.py
+bash "$runner" replay_archive.py
+bash "$runner" replay_plan.py
+bash "$runner" test_replay.py
+bash "$runner" test_predictions.py
+bash "$runner" replay_lora.py test
+bash "$runner" replay_score.py test
+bash "$runner" replay_score.py register
+bash "$runner" replay_index.py --physical="$card"
+for phase in fit calibrate replay
+do
+    bash "$runner" replay_propose.py "$phase" --physical="$card"
+    bash "$runner" replay_retrieve.py embed "$phase" --physical="$card"
+    if [[ "$phase" != fit ]]
+    then
+        bash "$runner" replay_lora.py "$phase" --physical="$card"
+        bash "$runner" replay_language.py "$phase" chosen
+    else
+        bash "$runner" replay_language.py fit both
+    fi
+    bash "$runner" replay_retrieve.py search "$phase"
+    bash "$runner" replay_read.py "$phase" --physical="$card"
+    case "$phase" in
+        fit) bash "$runner" replay_feedback.py
+             bash "$runner" replay_lora.py fit --physical="$card" ;;
+        calibrate) bash "$runner" replay_predict.py calibrate ;;
+        replay) bash "$runner" replay_predict.py freeze ;;
+    esac
+done
+bash "$runner" replay_score.py score
+bash "$runner" replay_score.py check
+```
+
+归档存于 runs_timecap_ttca 下的 timecap_event_replay7_qwen35_9b_lora_r8_lr2e4_b2_tok48_s2022-26。baseline/preflight.csv 提供基础预测器预检，learn/feedback.csv 为真实训练信号，choices 下的文件在查阅原文前落盘，calibration/grid.csv 为仅包含校准期的选择记录，forecasts/audit.csv 提供回退和改判数。evaluation 下的 metrics.csv、seeds.csv、paired.csv、changes.csv、use.csv 和 trace.csv 分别记录方法均值、逐种子结果、配对时间块区间、证据及判决差异、阅读次数与配对变化。
