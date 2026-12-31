@@ -123,3 +123,24 @@ bash run.sh value_routine.py
 bash run.sh value_rank.py
 bash run.sh value_stop.py cal
 ```
+
+## 搜索词是否真的查到了事先要查的证据
+
+先用已结算的旧报告比较给定同一常规预测后，各类公告比自动查询多消除了多少误差。数字线索要跨独立期次检验。文字线索只作为提示。对当前得分最高的类别和有竞争力的另一类，检查哪个量的变化能影响这次判断。提示中只有历史得到的字段名和应注意的方向，没有当期读数。缺少可用线索时沿用未训练提问，另有无提示则不搜的对照。
+
+同一问题有四种表达，分别是原问题、原问题附上所学的首条线索、原始自由提问和加入线索的自由提问。四组使用同一目录、同一个阅读器。另列固定背景、只校准、标题、强制更新、旧文替换等对照。校准组即使不搜也会调整原始概率，严格回退须与它自己的无搜索组比较。额外核对第一条线索指向的字段能否在返回的原文中找到。文体一致和词语重叠不能代替字段存在。独立的数字核验只在计划中首选数字的时点发出请求，未发出的位置仍纳入全量统计。即使命中，具体数字对预测的作用也要单独验证。
+
+```bash
+bash run.sh test_query.py
+bash run.sh value_resid.py cal
+bash run.sh value_correction.py
+bash run.sh value_triggers.py cal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_goal.py cal write --physical=0
+bash run.sh value_goal.py cal register
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_extend.py cal facts embed --physical=0
+bash run.sh value_dense.py search --stage cal --policy facts
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dense.py read --stage cal --policy facts --prior joint --physical=0
+bash run.sh value_views.py cal --policy facts
+bash run.sh value_facttrial.py cal
+bash run.sh value_fulfillment.py cal
+```
