@@ -1,6 +1,7 @@
 """Verify denominators and counterfactual control checks on artificial, label-free records."""
 import unittest
 import numpy as np
+from query_effects import reader_difference, preference_signs, TASKS
 from query_effects import (compare, inspect, request_text, BASE, MAIN, FRESH, AUTOMATIC, SHUFFLE,
                            TARGET, INIT, ALT, SEEDS)
 
@@ -39,6 +40,27 @@ class Effects(unittest.TestCase):
         counts = compare(a, b)
         self.assertEqual((counts['document'], counts['span'], counts['posterior']), (0, 1, 1))
         self.assertEqual((counts['dates_any'], counts['individual'], counts['votes']), (1, 1, 0))
+
+    def test_direction_and_abstention(self):
+        left, right = example(), example()
+        left['key'][:,0] = ['new', 'nil', 'new']
+        right['key'][:,0] = ['nil', 'old', 'old']
+        raw = {'new': [.7,.2,.1], 'old': [.2,.7,.1], 'nil': [.1,.1,.8]}
+        x = reader_difference(left, right, raw)
+        self.assertEqual(x['becomes_directional'], 1)
+        self.assertEqual(x['becomes_insufficient'], 1)
+        self.assertEqual(x['different_direction'], 1)
+        self.assertEqual(sum(x.values()), 3)
+
+    def test_training_signs(self):
+        cases = [dict(task=TASKS[0], first=a, second=b, direction=int(np.sign(a-b)))
+                 for a,b in [(-1,-2), (2,1), (1,-1), (0,-1), (1,1)]]
+        row = preference_signs(cases)[-1]
+        self.assertEqual(row['preferences'], 4)
+        self.assertEqual(row['fit'], 5)
+        self.assertEqual(row['both_negative'], 1)
+        self.assertEqual(row['opposite'], 1)
+        self.assertEqual(row['exactly_one_zero'], 1)
 
     def test_request_matches_assigned_origin(self):
         ids = ['origin-1', 'origin-2']

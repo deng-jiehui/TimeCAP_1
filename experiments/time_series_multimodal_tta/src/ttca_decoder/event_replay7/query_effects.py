@@ -3,6 +3,8 @@ import csv
 from pathlib import Path
 import numpy as np
 from replay_data import OUT, TASKS, SEEDS, FROZEN, read, publish, sha, table, ArgumentParser
+from replay_feedback import CREDIT
+from replay_lora import MODEL_MARK
 from replay_plan import BASE, INIT, ALT, MAIN, SHUFFLE, AUTOMATIC, TARGET, ARMS
 from replay_retrieve import actions_path
 from replay_language import simple
@@ -111,6 +113,54 @@ def outside(x, first, second):
     return (x != '') & (x != first) & (x != second)
 
 
+def preference_signs(cases):
+    """Two negatives still yield a preference. Do not infer anything about class flips from signs."""
+    rows = []
+    for name in (*TASKS, 'all'):
+        assigned = [r for r in cases if name == 'all' or name == r['task']]
+        pairs = [r for r in assigned if r['direction']]
+        totals = dict(both_negative=0, opposite=0, both_positive=0, exactly_one_zero=0)
+        for r in pairs:
+            a, b = r['first'], r['second']
+            assert np.sign(a-b) == r['direction']
+            if max(a,b) < 0:
+                totals['both_negative'] += 1
+            elif min(a,b) > 0:
+                totals['both_positive'] += 1
+            elif a*b < 0:
+                totals['opposite'] += 1
+            else:
+                assert a == 0 or b == 0
+                totals['exactly_one_zero'] += 1
+        rows.append(dict(task=name, fit=len(assigned), preferences=len(pairs), **totals))
+    return rows
+
+
+def reader_difference(a, b, raw):
+    """Decompose changes of prompt on a pair of completed reads, including abstention."""
+    kept = (a['key'] != '') & (b['key'] != '') & (a['key'] != b['key'])
+    def top(k):
+        p = raw[k]
+        i = int(np.argmax(p))
+        return i if i < len(p)-1 else -1
+    bins = dict(both_insufficient=0, becomes_insufficient=0, becomes_directional=0,
+                same_direction=0, different_direction=0)
+    for x, y in zip(a['key'][kept], b['key'][kept], strict=True):
+        i, j = top(x), top(y)
+        if i == j == -1:
+            bins['both_insufficient'] += 1
+        elif i == -1:
+            bins['becomes_insufficient'] += 1
+        elif j == -1:
+            bins['becomes_directional'] += 1
+        elif i == j:
+            bins['same_direction'] += 1
+        else:
+            bins['different_direction'] += 1
+    assert sum(bins.values()) == kept.sum()
+    return bins
+
+
 def inspect(task, routes, words, raw):
     canonical = {k: np.vectorize(simple, otypes=[object])(v) for k, v in words.items()}
     for arm in ROUTES:
@@ -155,10 +205,16 @@ def run():
             row = recorded[t, a, b]
             for k in ('n', 'assigned', 'document', 'span', 'posterior', 'individual', 'votes'):
                 assert counts[k] == int(row[k]), (t, a, b, k)
-            pairs.append(dict(task=t, left=a, right=b, **counts, fixes=int(row['fixes']), harms=int(row['harms'])))
+            reader = reader_difference(methods[a], methods[b], raw)
+            assert sum(reader.values()) + counts['one_sided'] == counts['prompt']
+            pairs.append(dict(task=t, left=a, right=b, **counts, **reader,
+                              fixes=int(row['fixes']), harms=int(row['harms'])))
     assert seen == set(entries)
-    outputs = {k: table(REPORT / k, rows) for k, rows in [('routes.csv', summary), ('changes.csv', pairs)]}
-    publish(REPORT / 'verified.json', dict(scores=sha(DONE), code=sha(Path(__file__)), outputs=outputs,
+    assert read(MODEL_MARK)['spec']['credit'] == sha(CREDIT)
+    signs = preference_signs(read(CREDIT)['cases'])
+    outputs = {k: table(REPORT / k, rows) for k, rows in [('routes.csv', summary),
+               ('changes.csv', pairs), ('preferences.csv', signs)]}
+    publish(REPORT / 'verified.json', dict(scores=sha(DONE), credit=sha(CREDIT), code=sha(Path(__file__)), outputs=outputs,
             positions=len(seen), assignments=len(seen)*len(SEEDS), targets_read=False))
     print('Matched frozen retrieval and forecast records for', len(seen), 'time points and', len(pairs), 'contrasts.')
 
