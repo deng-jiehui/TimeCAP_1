@@ -56,3 +56,34 @@ bash run.sh value_phrasing.py cal "$mode"
 ```
 
 依赖已有的原训练期快照与本地模型。提案计数以 proposals/verified 的逐条提示和答案哈希为准。原始事件库保持不变。质量检查保存单独的历史周报补充版本，不回填旧分数。标题与正文完全无重叠词只是核查线索。搜索 API 只用于发现公开来源，不可直接把摘要或后来的搜索结果加入当时证据。
+
+## 扩展正文与选题反馈
+
+建立第二版索引时，旧文档和旧预测保留。公开预告只在已公布且所指时间段与目标相交时出现。原始公告、提取段落和阅读内容各有独立标识。未核实的版本和冲突记录排除。候选库有覆盖并不保证含有信息。拟合期另作词法探索，先观察每种实际出现的文体中最匹配的一段。只在当时已经结算的样本上学习残差词汇，按时间顺序分开初筛、方向核对、后期损益。反馈随机化组也保留原文章和同一背景。每个任务使用同一套算法。模型把历史经验写成待检验的线索，看到新预测后自行写搜索词。模板组只使用同一历史线索，不调用模型改写。
+
+以下示例在已有发布版本和历史缓存上执行。在线收集需额外保存获取时间和内容摘要。新版本有独立的清单，已完成项目校验后跳过。候选列表的探索成本和部署时一个请求的成本分开报告。
+
+```bash
+bash run.sh test_evidence.py
+bash run.sh value_matrix.py offline
+bash run.sh value_matrix.py parse
+bash run.sh value_calendar.py
+bash run.sh value_books.py
+bash run.sh value_offers.py fit
+bash run.sh value_offers.py cal
+bash run.sh value_topics.py cal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dense.py add --physical=0
+bash run.sh value_dense.py search --stage cal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dense.py read --stage cal --physical=0
+bash run.sh value_views.py cal
+for mode in history randomize ; do
+    CUDA_VISIBLE_DEVICES=2 bash run.sh value_reflect.py cal "$mode" --physical=0
+done
+bash run.sh value_reflect.py cal register
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_extend.py cal experience embed --physical=0
+for policy in joint experience ; do
+    bash run.sh value_dense.py search --stage cal --policy "$policy"
+    CUDA_VISIBLE_DEVICES=2 bash run.sh value_dense.py read --stage cal --policy "$policy" --prior joint --physical=0
+    bash run.sh value_views.py cal --policy "$policy"
+done
+```
