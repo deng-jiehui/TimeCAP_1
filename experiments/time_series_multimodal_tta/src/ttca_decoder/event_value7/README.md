@@ -87,3 +87,24 @@ for policy in joint experience ; do
     bash run.sh value_views.py cal --policy "$policy"
 done
 ```
+
+## 计量字段与时间对照
+
+当外部来源本身定期提供数值预报，固定读取它有可能复现全部增益。计量对照从相同标签词汇、已结算的历史里寻找重复出现的数字及单位。估计给定原预测时该数值的正常范围，用偏离量与历史误差的相关方向修正概率，任意两类之间的赔率调整幅度不超过三倍。过往收益不正时不搜，缺数时保留原预测。预报者、目标和单位的语义能否对上仍需检查。表格中重复的数字和日历词可能形成伪信号。
+
+时间对照在同一段原文的上游公告里比较两种时间窗，分别取名义日历和固定背景实际签发后等长的一段。全部组的样本日期、公告发布时间、原预测、结算时间保持一致。只用已知的历史观测和项目保存的时钟恢复签发点。这是对齐敏感性分析。学习到的字段也可能改变，不能直接用两组之差量化生成式查询的贡献。
+
+```bash
+bash run.sh test_chronology.py
+bash run.sh value_soft.py cal prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_soft.py cal train --physical=0
+bash run.sh value_soft.py cal predict
+bash run.sh value_schemas.py cal
+bash run.sh value_clocks.py
+bash run.sh value_timing.py fit
+bash run.sh value_timing.py cal
+bash run.sh value_timing.py cal --evaluate
+bash run.sh value_experience.py cal standard
+bash run.sh value_experience.py cal fresh
+bash run.sh value_experience.py cal reflect
+```
