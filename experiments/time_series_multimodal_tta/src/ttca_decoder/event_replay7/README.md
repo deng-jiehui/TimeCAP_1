@@ -111,3 +111,19 @@ bash "$runner" replay_table.py
 * `verified.json` 绑定原评分、训练反馈及四份诊断文件的摘要。`bash run.sh test_query_effects.py` 使用人工构造的数据检查计数与配对。
 
 最后执行 `bash run.sh query_report.py` 生成 `diagnosis/summary.md`。该表验证七项等权和三个种子的汇总结果，区分同模型学习选题与直接写查询，列出共同强度、逐任务分数、配对区间、改判、实际回退和缺失。该步骤不训练、不做推理、不读取答案。
+
+### 候选库与阅读片段的字面覆盖
+
+从项目根目录执行以下只读分析命令，生成 `diagnosis/mentions.csv`。这是读完主实验材料后追加的描述性检查。词表不参与发问、筛选、检索或预测。每项任务比较可见库中有任意一篇全文提到目标词的时点数、命中文章含词的次数、阅读器实际收到的标题或正文片段含词的次数。检查不区分相关与无关提及，也会漏掉同义指代和未写出地名的地区通报。不能把它当作事实核验率。
+
+```bash
+EY=experiments/time_series_multimodal_tta/src/ttca_decoder/event_replay7
+bash "$EY/run.sh" mention_audit.py \
+  --term weather_ny '\bnew york\b|\bnyc\b' \
+  --term weather_sf '\bsan francisco\b' \
+  --term weather_hs '\bhouston\b' \
+  --term finance_sp500 '\bs\s*(?:&|and)\s*p\s*[- ]?500\b|\bspx\b' \
+  --term finance_nikkei '\bnikkei\b' \
+  --term healthcare_mortality '\bpneumonia\b|\binfluenza\b|\bflu\b' \
+  --term healthcare_positive '\binfluenza\b|\bflu\b'
+```
