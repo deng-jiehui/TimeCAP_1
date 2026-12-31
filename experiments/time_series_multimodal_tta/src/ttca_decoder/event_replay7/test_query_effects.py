@@ -32,6 +32,8 @@ class Effects(unittest.TestCase):
         self.assertEqual((x['different_text'], x['different_normalized']), (len(SEEDS), 1))
         self.assertEqual((x['normalized_outside_pair'], x['passage_outside_pair']), (1, 0))
         self.assertEqual((x['abstain_largest'], x['untouched']), (len(SEEDS), 2*len(SEEDS)))
+        self.assertEqual((x['calendar_pattern'], x['contains_digits']), (2, 0))
+        self.assertEqual(x['submitted'], 2*len(SEEDS))
 
     def test_same_news_different_passage(self):
         a, b = example(), example()

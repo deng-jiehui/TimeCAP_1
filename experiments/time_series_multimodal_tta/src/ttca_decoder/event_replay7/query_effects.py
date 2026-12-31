@@ -10,7 +10,7 @@ from replay_retrieve import actions_path
 from replay_archive import archive, signature, file_at
 from replay_data import SPEC
 from collections import defaultdict
-from replay_language import simple
+from replay_language import simple, CALENDAR
 from replay_read import file
 from replay_score import DONE, FINAL
 from replay_predict import OUTPUT, STRENGTH
@@ -178,9 +178,14 @@ def inspect(task, routes, words, raw):
         new_span = outside(a['hash'], b['hash'], routes[ALT]['hash'])
         changed = a['pred'] != b['pred']
         unknown = sum(np.argmax(v) == len(v)-1 for v in masses)
+        submitted = [q for q in text.ravel() if q]
+        calendar = sum(bool(CALENDAR.search(q)) for q in submitted)
+        numeric = sum(any(ch.isdigit() for ch in q) for q in submitted)
+        length = sum(not 6 <= len(q.split()) <= 16 for q in submitted)
         assert not (new_doc & ~ok).any()
         yield dict(task=task, arm=arm, alpha=a['alpha'], assigned=text.size, read=int(ok.sum()),
-            abstain_largest=int(unknown), evidence_mass=sum(sum(v[:-1]) for v in masses),
+            submitted=len(submitted), calendar_pattern=calendar, contains_digits=numeric,
+            outside_suggested_length=length, abstain_largest=int(unknown), evidence_mass=sum(sum(v[:-1]) for v in masses),
             alternate=int((a['request'] == ALT).sum()), different_text=int((text != words[INIT]).sum()),
             different_normalized=int((canonical[arm] != canonical[INIT]).sum()),
             text_outside_pair=int(outside(text, words[INIT], words[ALT]).sum()),

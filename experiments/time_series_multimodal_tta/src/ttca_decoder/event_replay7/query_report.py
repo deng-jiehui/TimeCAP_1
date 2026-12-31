@@ -121,7 +121,10 @@ def diagnosis():
     g = counts(routes, arm=FRESH)
     lines += ['', f"直接生成有 {g['normalized_outside_pair']} 次在去掉日期后区别于同一时点的两个提案，"
               f"有 {g['passage_outside_pair']} 次读到两个提案都没有选中的片段。",'',
-              '| 路径 | 实际阅读 | 格式失败 | 主动停止 | 无材料 | 证据不足为首选 | 概率与背景完全相同 | 缺失预测 |',
+              f"提示要求不写日期或数字。直接生成的 {g['submitted']} 条可解析查询中，{g['calendar_pattern']} 条命中日历词或日期模式，"
+              f"{g['contains_digits']} 条含数字，{g['outside_suggested_length']} 条超出 6 至 16 个词。这些计数可能重叠，"
+              '日历词和数字也可能来自名称。可解析不等于满足全部提示要求，所有原始查询按原规则保留。','',
+              '| 路径 | 实际阅读 | 解析失败 | 主动停止 | 无材料 | 证据不足为首选 | 概率与背景完全相同 | 缺失预测 |',
               '|---|---:|---:|---:|---:|---:|---:|---:|']
     for a in (AUTOMATIC,TARGET,INIT,MAIN,FRESH):
         u = counts(uses, arm=a)
