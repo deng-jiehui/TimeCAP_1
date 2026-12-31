@@ -267,3 +267,32 @@ bash run.sh value_opening.py --extended
 ```
 
 以上仅比较训练期内部校准段上的机制，不以多组中的最高分计算正式区间。读取最后一段的函数只保存预测，不打开这一段的答案。
+
+### 先查适用性，再学习查询和改判
+
+`value_consequence.py` 以先前已结算的样本构造收益。只使用训练早段拟合的发布物读数，在训练后段学习搜索价值。每篇历史发布物只收一次奖励。同一预报上同时核对保留原判、历史可预期的修正和旧版数值。保留、不查询的收益均为零。查询价值随事前类别概率和决策边界变化；不把当前有没有文档、正文内容或命中质量提前告诉查询者。
+
+`value_mechanisms.py` 让同一 9B 读取旧版的系列名与字段名，交换两次选项顺序核对相关性。历史收益、真实数值、当前候选和答案均不可见。再由 9B 自由写出可复用的搜索词。查询阶段只接收学习到的线索，可以改写、另选问题或停止。`value_after.py` 比较读后保留与按同一批历史案例估计修正幅度。准确命中指定系列的模拟只用于拆分查找和阅读误差，不能充当真实检索准确率。打乱奖励、取消相关性判断和旧版替换都是诊断项。时间段内仍可能存在选择偏差，数据反复用于开发。
+
+```bash
+bash run.sh value_weeklyclaims.py
+bash run.sh value_consequence.py cal
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_mechanisms.py --physical=0
+bash run.sh value_after.py
+for p in cal review; do
+  if [ "$p" = review ]; then bash run.sh value_consequence.py "$p"; fi
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_mission.py "$p" write --physical=0
+  bash run.sh value_mission.py "$p" register
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_extend.py "$p" mission embed --physical=0
+  bash run.sh value_pairsearch.py "$p" retrieve --policy mission
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairsearch.py "$p" read --policy mission --physical=0 --prior joint experience facts constraint
+  bash run.sh value_pairsearch.py "$p" collect --policy mission
+  bash run.sh value_delivery.py "$p"
+done
+```
+
+`value_weeklyclaims.py` 独立核对美国疾控中心周报原句，保留版本和位置，分开记录肺炎与流感、另含新冠的口径和临床实验室单周阳性率。必须命中同一段中的完整句子才能取数。该适配器未加入以上已固定的查询对照。录入条数不代表可使用的预测目标数。
