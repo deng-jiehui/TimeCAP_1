@@ -108,3 +108,18 @@ bash run.sh value_experience.py cal standard
 bash run.sh value_experience.py cal fresh
 bash run.sh value_experience.py cal reflect
 ```
+
+## 独立发布、执行和排序检查
+
+同一发布机构在同一时刻发布的数值只给字段筛选提供一次训练支持。旧稿在多个时点重新出现不能增加样本量。回看历史时仍列出所有预测时点。四个时窗组合分别替换训练和阅读时间，比较字段变化是否会影响分数。额外的正文实验把直接估计类别和估计相对固定背景的增量分开，与独立标题及数值组对照。排序分析只比较当前时点之前的已打开材料，任何各时点相同的类别偏置都不能改变排序。该检查不能用未来分位数。
+
+经验笔记里返回 STOP 时，执行器在调用检索前退出。为计算强制查询消融，离线仍会生成并阅读被跳过的候选。实际部署的查询数和这种实验开销不同。标题组和上一期组各自有明确的可见字段。查询格式按原解析器判断，另记长度、年份及命令词。
+
+```bash
+bash run.sh test_public_release.py
+bash run.sh value_unique.py cal
+bash run.sh value_witness.py cal
+bash run.sh value_routine.py
+bash run.sh value_rank.py
+bash run.sh value_stop.py cal
+```
