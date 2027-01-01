@@ -2641,3 +2641,26 @@ bash run.sh value_switchcredit.py initial
 各轮均让提供方自行判读时，四条原始路径的概率、改动量、类别和请求记录全部通过逐项还原检查。固定自动判读后，换材料为 +0.280 个百分点，改对 5、改错 3，精确 p 为 0.727。固定自主判读后为 +0.053，改对 1、改错 0，精确 p 为 1。将两种顺序等权平均，材料占 +0.166 [−0.323, 0.702]，判读占 +0.330 [−0.149, 0.838]。交互为 −0.227，已分摊到前两项，不能再加。这里的同时区间覆盖 4 个条件下的 6 个分量，主块长为 8。
 
 首轮自主材料交给自动组有两篇不含其要求的词，反向有一篇。主结果遇到这种情况沿用原预测。将未出现的词按频率零交付，材料贡献为 +0.200 [−0.280, 0.749]。单看第一轮，默认处理的材料贡献 +0.195 [−0.216, 0.671]。材料与判读交叉后的结果比按记录差异分组更接近要验证的问题。+0.496 不足以说明换材料本身产生了相同量级的增益。详见 `diagnosis/switchreader/initial/cal` 和 `diagnosis/contrast/switchreader/held`。
+
+### 把外部读数与常规字段可解释的部分分开
+
+```bash
+bash run.sh value_knownpart.py
+bash run.sh value_knowncheck.py cal
+bash run.sh value_family.py knowncheck readings a_open_issued,strict,a_open_virtual,a_open_simulation,a_open_imputed,a_open_virtual_hit,a_open_unexpected,a_open_innovation,a_open_deleted,a_open_refitted,m_open_issued a_open_unexpected,strict,routine,m_open_unexpected,a_open_simulation a_open_innovation,strict,routine,m_open_innovation,a_open_simulation a_open_refitted,strict,routine,m_open_refitted,a_open_simulation a_even_issued,strict,a_open_virtual,a_open_simulation,a_open_imputed,a_even_virtual_hit,a_even_unexpected,a_even_innovation,a_even_deleted,a_even_refitted,m_even_issued a_even_unexpected,strict,routine,m_even_unexpected,a_open_simulation a_even_innovation,strict,routine,m_even_innovation,a_open_simulation a_even_refitted,strict,routine,m_even_refitted,a_open_simulation
+```
+
+固定共同前置的强自动检索和第一轮 165 个时点，单独检查这一步的消息增量。输入严格对齐已购常规背景两路原字段，包括天气任务的 GFS 18 时、NAM 12 时预报和对应的金融、医疗常规字段。取早期响应相对原概率的残差，以常规字段的历史秩特征做岭回归。按此前相同的每 16 个时点一批顺序学习，拟合样本的结局时间早于每批开始。已学习的投影只看当前常规信息即可估计每个查询会带来的读数。实际观测与估计值之差表示尚未预见的部分。无追加搜索时不给命中情况、不看搜索结果，历史问题可以继续用。将当前全部观测替换为空，三个无追加检索组的修正量逐项相等。缺测时不允许依靠常规字段冒充外部返回。每个时点只读取已预约问题对应的材料。
+
+拟合期内用横跨全部候选的历史滚动读数作诊断，相对恒为零的残差预测，常规字段在纽约、旧金山、休斯敦把均方误差分别降低约 12.2%、12.4%、12.1%，标普与日经约 2.0%、2.1%，阳性率任务反而增加约 5%。多个候选可能来自同一日期，不能把候选读数当独立样本。死亡率为负对照，无检索动作。
+
+| 第一轮七项训练校准宏 F1 % | 自主 | 同时点自动 | 等量自主 | 等量自动 |
+|---|---:|---:|---:|---:|
+| 仅共同前置，444 次 | 77.242 | 77.242 | 77.242 | 77.242 |
+| 无追加，按预计读数重新学习 | 77.407 | 77.361 | 77.407 | 77.361 |
+| 实际追加，原规则 | 77.981 | 77.411 | 77.845 | 77.447 |
+| 仅用未预见部分，原有系数 | 77.910 | 77.417 | 77.795 | 77.363 |
+| 仅用未预见部分，重新学习 | 77.880 | 77.408 | 77.764 | 77.315 |
+| 重新学习未预见部分，再加回预计部分 | 77.978 | 77.406 | 77.819 | 77.412 |
+
+未追加搜索的两组在对齐交付量前后完全相同。第一轮按实际返回，自主新增的 165 次中 27 次未返回，43 次有返回未修改，95 次改概率。对不追加、按预计读数重新学习的自主对照为 +0.574 个百分点，块长 8 同时区间 [−0.166, 1.451]，多数票 10 对 3 错，精确 p 为 0.092。等量且只用未预见部分重新学习后，自主对自动 +0.450 [−0.145, 1.291]，5 对 1 错，p 为 0.219。这些差值针对具体的常规信息估计器，并不能证明对任意估计器都存在独立新事实。重训未超过原先的 77.981%。输出对应 `diagnosis/knownpart` 和 `diagnosis/contrast/knowncheck/readings`。没有修改先前预测。
