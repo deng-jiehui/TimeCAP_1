@@ -649,3 +649,37 @@ bash run.sh value_diagnostic.py follow language_lessons language_lessons first r
 | 自动复查扣除重复量 | 204 | 76.9011 | −0.154 [−0.629, 0.294] |
 
 首轮搜索采用同一来源的早期正文替换当期读数，固定本期背景和日期。按块长 8 生成 1,999 组替代值，15 组宏 F1 达到当期材料水平。这是已选方法的机制诊断。带提示复查对固定背景的三种子多数票改对 11 条、改错 16 条，宏 F1 受少数类影响。相对首轮的多数票改对 2 条、改错 3 条。只有同预算自动检索和同等使用证据的对照均能稳定拉开差距，才考虑将自主检索列为提点原因。
+
+### 让提问者自己定义要核实的量
+
+```bash
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_recipe.py --physical=0
+bash run.sh value_bundles.py
+bash run.sh value_critique.py examine
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_critique.py write --physical=0
+bash run.sh value_repairs.py check
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_repairs.py write --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_reconsider.py --physical=0
+bash run.sh value_compendium.py
+bash run.sh value_assimilate.py fit cal
+bash run.sh value_tariff.py cal
+bash run.sh value_recipe_trial.py cal
+bash run.sh value_diagnostic.py recipe evolved evolved routine original response syntax updated auto auto_at_evolved original_at_evolved formula formula_at_evolved evolved_hide evolved_typical evolved_gate evolved_always evolved_permuted
+```
+
+从现有全量记录中重排 22,964 份按时可见的时序摘录，保留来源、原文及内容散列。4,846 个时点有可查证的数据。按[美国国家气象局 LAMP 说明](https://www.weather.gov/media/mdl/pub/LAMP_overview_paper_AMS2005_final.pdf)，降水发生与降水类型是不同变量。冻雨和雪两种条件类别互斥。相加后取补集，再乘当时降水概率可以表示该小时液态降水概率。不得把各小时简单相加当成全天至少一次下雨的概率。缺失条件类型时使用全部降水的对照只是代理量。超出 25 小时预报有效范围的材料不可用。输入时钟覆盖不到目标日时保留原预测。
+
+9B 先提问，再根据训练前段已经结算的统计反馈、公式执行错误和公开的变量定义修订。只接受标量，禁止执行模型代码。模型有时仍把互斥变量当独立条件相乘。自动对照有相同的字段定义和明确的组合公式。所有比较按真实来源计费，一次查询只读取单个机构的单份记录。使用同一估计器分别评估对现有概率的条件修正、无条件方向或独立专家混合。每个公式的历史排名与支持度只依赖已结束的决策。训练段不足以辨认所有类别时不选任何规则。公式筛选结果不具备独立检验的含义。
+
+| 训练校准时段，1,067 条 | 七项宏 F1 (%) | 查询次数 |
+|---|---:|---:|
+| 固定背景 | 75.8116 | 0 |
+| 原始公式 | 75.1916 | 370 |
+| 加入早期统计反馈 | 74.9100 | 436 |
+| 再加入执行修复和字段定义反馈 | 74.9100 | 436 |
+| 加入同定义任务的提问 | 73.9456 | 398 |
+| 自动统计和组合公式 | 74.6765 | 659 |
+| 自动统计和组合公式，匹配 398 个时点 | 74.7327 | 398 |
+| 只用组合公式，匹配相同时点 | 75.9417 | 398 |
+
+加入同定义任务问题相对固定背景 −1.866 个百分点，块长 8 的区间 [−3.319, −0.483]，多数票改对 12、改错 25。相对同预算自动规则 −0.787 [−2.049, 0.400]。选择单个高分公式会过拟合，日经任务的宏 F1 从 64.09% 降至 53.99%。禁止以本轮为自主搜索有效的证据。字典只统计此前有足够发行记录的渠道，原始输出保存在本地，不能把某个预处理器的解析状态当作实际执行通过。
