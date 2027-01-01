@@ -985,3 +985,27 @@ bash run.sh value_diagnostic.py crossbid agent agent routine statistical statist
 | 同时忽略搜索和保留门槛 | 75.3430 | 450 |
 
 158 次请求中纽约 67、休斯敦 91，各缺失一次。实际 156 次都采用读数，去掉保留权没有改变输出。真实收益和打乱收益组的请求、概率和类别逐项相同。改写后相对常规 −0.393 个百分点 [−0.884, 0.074]，改对 9、改错 14，精确 McNemar p=0.405。相对同时点问题加摘要 −0.215 [−0.615, 0.188]，相对同时点统计自动 +0.264 [−0.394, 0.915]。全为块长 8 的描述性校准区间。不能证明检索词收益，不能据此打开历史尾段。
+
+## 从真实预测错误生成全文检索词
+
+```bash
+bash run.sh value_filings.py
+bash run.sh value_board.py
+bash run.sh value_dispatches.py
+bash run.sh value_leads.py
+bash run.sh value_literals.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_literals.py write --physical=0
+bash run.sh value_literalindex.py
+bash run.sh value_literalread.py fit cal
+bash run.sh value_literalgain.py cal
+bash run.sh value_literalpolicy.py cal
+bash run.sh value_diagnostic.py literal agent agent routine forced always open statistical random automatic
+```
+
+联网存档可分别追加 `--offline` 校验。先核对物理 0 号 3090 空闲，调用前按本机逻辑 2 映射。常规库的全文索引覆盖 4,893 个有预测的时点，44,957 份材料，207,721 个片段。每个时点只在已经发布、未过期且在距前一决策的间隔内（至少一天）的材料上查找。按本时点匹配的不同短语数排序，再按新鲜度打破平局。不用未来词频。区域和航空预报仅展示适用时段，讨论、新闻等正文内可能提到其他地区和时段。按段截取，不把跨段拼接当作一个词组。
+
+9B 围绕原预测和最接近的备选类别，从例外、直接证据和突发改变三个角度提出查询。可以停搜，每次至多六个同义短语。比较无反馈、真实早期错误、错配反馈及出现频率。控制组直接用历史误差词、分段同向词、普通高频词或题面。每个查询只读一段。第一段历史估计证据相对于概率与季节的额外支持，后一段历史用实际概率的半平方损失差分配查询和采纳收益。同段多个命中平分一份收益。先依据查询净收益决定是否付费，再依据命中词在过去的收益允许或拒绝更新。只要缺失、放弃或拒绝，原预测逐位保持。
+
+在重复使用的 1,067 条校准记录中，264 组提案有 78 组给词，186 组主动停止。真实反馈组在可筛选任务上没有正收益查询，因此最终发出 0 次，七项等权宏 F1 保持 75.8116%。强制发出请求并保留读后拒绝权为 75.8415%，强制发出且取消拒绝为 74.5938%，按历史误差直接取词为 76.2043%。真实反馈相对上述最后两组分别为 +1.218 个百分点（配对时间块区间 +0.444 至 +2.034）和 −0.393（−1.074 至 +0.199）。零请求的等预算、遮蔽组没有独立证据价值。此处能证明的是拒绝一批有害动作有效，不能据此说自主提问优于自动方法。
+
+按模型之前提出的公司公告与央行主题分开补库。第一批全文对照没有使用新增库。[SEC 8-K 索引](https://huggingface.co/datasets/ZipLime/sec-8k-events) 固定版本及文件摘要，只读可确认接收时刻的 2.02 事项，去掉估计时刻及修正件，延迟一小时，保留 8,655 个机构的 205,715 条记录。它是事后恢复的公布时间及频次，绝不把它当作公告正文或实际盈利数字。[美联储公告](https://www.federalreserve.gov/newsevents/pressreleases/2020-press.htm) 和讲话按官方索引单条缓存并记录缺项。新数据只在后续实验中使用。
