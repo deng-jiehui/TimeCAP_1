@@ -15,7 +15,7 @@ import value_pairindex,value_pairlessons,value_pressupdate,value_purchases,value
 FEEDBACK=LEARN/'rollouts.json'
 LESSON=LEARN/'mutation.json'
 MERGED=LEARN/'children.json'
-TERMS=LEARN/'words.json'
+WORDS=LEARN/'words.json'
 FINAL=LEARN/'language.json'
 SECOND='matched_reports_v2'
 PARENT='parent'
@@ -58,7 +58,8 @@ def experience(t):
 
 
 def config():
-    return dict(source=sha(Path(__file__)),seed=SEED,seeds=list(SEEDS),prior=sha(LIST),
+    from value_pairresume import original
+    return dict(source=original(Path(__file__),FEEDBACK),seed=SEED,seeds=list(SEEDS),prior=sha(LIST),
          features=sha(receipt(VECTOR)),stages=[specification(k)for k in FITSTAGES],
          system=digest(SYSTEM),model=REVISION,tokens=LIMIT,top_p=1.,temperature=0.,
          dependencies=[sha(Path(m.__file__))for m in (value_pressupdate,value_seek,value_exemplars,
@@ -114,7 +115,9 @@ def prompts():
 
 
 def settings(kind):
-    return config()|dict(kind=kind,feedback=sha(FEEDBACK),language=sha(MERGED)if kind==CUE else '',
+    origin=config()
+    if kind==CUE:origin=origin|dict(rewrite=sha(Path(__file__)))
+    return origin|dict(kind=kind,feedback=sha(FEEDBACK),language=sha(MERGED)if kind==CUE else '',
                      prompts=digest(rephrase()if kind==CUE else prompts()))
 
 

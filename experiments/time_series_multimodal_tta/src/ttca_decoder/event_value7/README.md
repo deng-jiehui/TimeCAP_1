@@ -3193,3 +3193,21 @@ bash ../event_replay7/ready_gpu.sh 1 3
 CUDA_VISIBLE_DEVICES=3 bash run.sh value_readhalves.py cal read --part=1 --physical=1
 bash run.sh value_readhalves.py cal seal
 ```
+
+### 两轮检索的决策记录与合约匹配
+
+- 第一轮历史回放在 36 组题目里有 13 组不搜、19 组自动严格领先、2 组自动与自主并列、2 组自主严格领先。纽约这一组真实、隐藏、反转提示的回报相同。另一组来自旧金山，隐藏提示给出的题目领先。相同收益先选不搜，再按预定顺序取第一个。隐藏或反转生成的提案只能以实际历史收益参与第一轮候选保留，第一轮整个提案池不能算作纯真实反馈。
+- 第二轮真实反馈改变 18 个位置，3 个天气、15 个金融。相对第二轮隐去反馈，15 个位置不同。相对反转反馈，11 个位置不同。改写阶段 34 个不同输入，224 项可执行、28 项因原题停止而跳过，无解析失败。初次启动在调用模型前因改写目标文件名不一致退出，修复仅接受精确匹配的两个脚本版本与原始指令，后续记录修复代码摘要。未重复旧判读和提案。
+- 训练校准预测查档前，强自动背景下联合方案预约 341 个时点，自动策略也预约 341 个。联合方案的 15 次语言提案是旧金山 14 次和日经 1 次。候选中虽有新题，实际没有直接采用第二轮新题。必须报告这一点，并通过独立的四格试验给所有新题同等机会。
+- 按提前量分别训练后，用原题检索和新版读数，拟合后段纽约相对常规宏 F1 从 −0.57 变为 −0.12 个百分点，旧金山从 −0.16 变为 −2.48，休斯敦从 −0.85 变为 −0.06。将这一诊断作为负结果保留，不改已有策略。
+
+第二轮提出日经 225 期货结算价。股票指数、汇率、相关基金与其他证券的交易信息都不能充当该合约的结算价。后续另行扩充时，使用[新交所日经 225 期货说明](https://www.sgx.com/zh-hans/derivatives/products/nikkei225futuresoptions)中的 NK，按[历史结算价说明](https://www.sgx.com/zh-hans/research-education/derivatives)在下一工作日新加坡时间 14 时以后可用。日历来自[新加坡人力部](https://data.gov.sg/datasets/d_8ef23381f9417e4d4254ee8b4dcdb176/view)和[东盟 2019 年假日表](https://asean.org/wp-content/uploads/2018/12/4.-ASEAN-National-Holidays-2019.pdf#page=4)。[公开文件示例](https://links.sgx.com/1.0.0/derivatives-daily/5888/FUTURE.zip)的寻址参考[开源数据接口](https://github.com/akfamily/akshare/blob/main/akshare/futures/futures_settlement_price_sgx.py)，每次从文件内核对交易日。原始日表仅本地个人非商业研究使用，不上传或再分发。
+
+可见时间取上述发行时钟与档案时间按 UTC 解读两者的较晚者，再留 1 小时。现时发布说明与档案时钟不能完全证明当年的逐条上线时刻，另看延迟一天。只使用上个预测截止以后新到达的文件。报价须有效且有实际成交。当日成交量唯一最大的合约，必须能在已公布的上个连续文件中找到相同合约。跨月、缺件、两个发布时间重合、超过七天、当日多个并列主力一律不作版本比较。每个任务使用同样的时间筛选。此次扩充不进入已锁定的校准比较。
+
+```bash
+bash run.sh value_sgxsource.py
+bash run.sh value_sgxsource.py --offline
+bash run.sh value_sgxsession.py lock
+bash run.sh value_sgxsession.py diagnose
+```
