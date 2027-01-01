@@ -358,3 +358,23 @@ for phase in fit cal review; do
   bash run.sh value_broadsheet.py "$phase" collect
 done
 ```
+
+### 同一问题下辨别具体决策
+
+`value_twins.py` 使用更早已经结束的相似预测估计当前公告相对原有信息的差异。三种读法分别为直接水平、给定先验的回归残差、相似历史预测之间的差异。拟合按资料的公开字段组织，同一目标每一类资料的训练总权重最多为一。在拟合后段计算收益前，学习样本的最晚结束时间必须早于该段第一条预测时刻。没有见过的字段给出零增量。`value_editions.py` 的按题名查看最新一份可用资料只用作来源诊断，不代表 Agent 检索结果。
+
+`value_relevance.py` 延用旧的主题相关性问题并补入新资料。`value_questionset.py` 进一步拆分决策。对于 K 类问题生成 K 个单类对其余类的对照，二分类的两组对照等价，保留一组。让 9B 判断过去见过的哪种测量能区分候选结果、并尝试写出搜索短语或放弃。问题描述只来自拟合前段已结束的记录。`value_contest.py` 比较仅题名、问题加题名、自动补全字段、两种自由措辞、自由措辞加题名。开放文本可访问同一索引的全部合规候选。每次只取一个真实返回段落。离线评估多组提案另记检索次数。
+
+```bash
+for phase in fit cal; do
+  bash run.sh value_twins.py "$phase"
+  bash run.sh value_editions.py "$phase"
+done
+for program in value_relevance value_questionset; do
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh "${program}.py" --physical=0
+done
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_contest.py embed --physical=0
+for phase in fit cal; do bash run.sh value_contest.py "$phase"; done
+```
