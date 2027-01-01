@@ -3118,3 +3118,55 @@ bash run.sh value_pairpulse.py fit delayed
 ```
 
 训练前段先预热 40%，以后每 16 个时点用当时已结算的历史重估。相同截止时间不拆批，同一序列在一天内无论多少条记录，权重合计一。基础概率、覆盖时段、已发时长、两版间隔作为条件变量。分别估计新版、旧版、纯时间、版本差、联合读法及区间标签读法。用两种增量在类别空间的投影限制修正，方向冲突则精确回退。训练时可见的分时标签只校验已结算的日期，不进入搜索。收益表 `impact/{reference,delayed}/{early,fit}/complete.csv` 为逐来源训练诊断。日期加权的损失改善、改对减改错均为累计量，不能当作最终七项宏 F1。延迟版本把所有市场操作额外推迟 24 小时。
+
+### 由前后版本的真实得失来训练下一次搜索
+
+在有候选的每个历史时点，把真实的新旧资料作为一对。先固定基础预测和判读规则，再计算每一对资料相对不改预测的概率损失改善。挑选例子时同时要求绝对改善和优于同日均值。某一天两条资料都使预测变差，就不能把其中一条当作成功示范。截止日前尚未结算的目标全部剔除。
+
+第一轮有 36 个「判读规则、待纠正类别」组合，每个组合给 3 个例子，跨来源自由出题。展示相同例子，有真实、隐去得分、反转偏好三种反馈。隐藏组仍见到筛选过的例子，无法代表从未学习。90 个不同提示返回 87 次搜索和 3 次停止，按分配还原为 108 个位置，103 个搜索、5 个停止。真实反馈产生 33 项搜索、3 项停止，相对隐藏反馈改变 11 个位置，相对反向反馈也改变 11 个位置。三组共 20 个不同的有效查询。提示去重数、决策数和实际检索数分开统计。
+
+拟合后段前 2/5 已结算日期用来执行第一轮问题，候选含所有初始提案、四种自动检索和不搜。按同预算逐日回报给每个问题定价。不搜价值为零。至少 12 天实际修正、累计概率误差下降、净改对非负，才有正价。第一轮的不同提示可产生多种说法，所有说法都只能按实际历史回报竞争保留。把各提案的得失、相对当前胜者的遗漏示例交还给 9B，重新生成新问题，同时测量隐去或反转本次反馈。单独改写每个问题，格式失败或越权停止回到原题。9B 权重固定，学习发生在候选、决策回报和修正幅度上。
+
+后 3/5 的日期只给已经提出的问题、自动检索与不搜定价。选题只看到基础概率和更早回报，搜索结果到达以后才能采用或拒绝。同类资料使用同一个判读器，自动策略含最新、预测原问题、直接学习同日相对收益的向量、再加类别条件学习的向量。全量读取另计成本。所有手段能查相同的材料。缓存预计算每个反事实的判读值，线上等效预算单列，每命中一对读取两个版本。复用旧版预测分数时，从冻结候选表按行号复原发布时间，旧分数列与旧时钟分开核验。
+
+主比较是强自动背景后的联合策略，分别对固定背景、原强自动、自由挑日的自动策略、完全相同日期和判读器的自动策略。用同日换证据判定选题价值。另看仅时间信息、新版、旧版、禁止保留、取消不搜、所有操作多延迟一天。时间组保留命中、来源、覆盖时段、两版发布时间和基础概率，仅判读阶段去掉内容。四格比较对齐第一轮和第二轮、原始题目和关键词。所有分配行计分。共同可执行组在任一方法不能搜索时让各组一起回退，另报实际分配。禁止用此组冒充所有日期均成功检索。
+
+```bash
+bash run.sh value_pairlessons.py plan
+for step in write approve embed
+do
+  case "$step" in
+    write|embed)
+      bash ../event_replay7/ready_gpu.sh 0 2
+      CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairlessons.py "$step" --physical=0 ;;
+    *) bash run.sh value_pairlessons.py "$step" ;;
+  esac
+done
+for step in train revise merge words accept embed
+do
+  case "$step" in
+    revise|words|embed)
+      bash ../event_replay7/ready_gpu.sh 0 2
+      CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairupdate.py "$step" --physical=0 ;;
+    *) bash run.sh value_pairupdate.py "$step" ;;
+  esac
+done
+bash run.sh value_pairpolicy.py
+bash run.sh value_pairorders.py cal
+bash run.sh value_changebank.py cal
+bash run.sh value_spanreader.py cal plan
+bash run.sh value_releasedpairs.py cal plan
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_spanparallel.py cal read --physical=0
+bash run.sh value_spanparallel.py cal seal
+for program in value_spanreader.py value_releasedpairs.py
+do
+  bash ../event_replay7/ready_gpu.sh 1 3
+  CUDA_VISIBLE_DEVICES=3 bash run.sh "$program" cal embed --physical=1
+done
+bash run.sh value_pairpulse.py cal reference
+bash run.sh value_pairpulse.py cal delayed
+bash run.sh value_pairreader.py cal
+bash run.sh value_pairfactor.py components
+bash run.sh value_pairfactor.py inference
+```
