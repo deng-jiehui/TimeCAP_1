@@ -683,3 +683,35 @@ bash run.sh value_diagnostic.py recipe evolved evolved routine original response
 | 只用组合公式，匹配相同时点 | 75.9417 | 398 |
 
 加入同定义任务问题相对固定背景 −1.866 个百分点，块长 8 的区间 [−3.319, −0.483]，多数票改对 12、改错 25。相对同预算自动规则 −0.787 [−2.049, 0.400]。选择单个高分公式会过拟合，日经任务的宏 F1 从 64.09% 降至 53.99%。禁止以本轮为自主搜索有效的证据。字典只统计此前有足够发行记录的渠道，原始输出保存在本地，不能把某个预处理器的解析状态当作实际执行通过。
+
+### 时间稳定性、真实反馈和连续部署
+
+```bash
+bash run.sh value_robust.py cal
+bash run.sh value_stress.py cal
+bash run.sh value_timecredit.py cal
+bash run.sh value_diagnostic.py chrono full_prior_vector full_prior_vector routine first full_prior_language full_language full_vector surplus_language surplus_vector robust_language robust_vector center_prior_vector positive_prior_vector shuffle_prior_vector
+bash run.sh value_relearning.py cal observe
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_relearning.py cal judge --physical=0
+bash run.sh value_revisedprice.py cal
+bash run.sh value_diagnostic.py relearn experience experience routine automated prior shuffled experience_matched experience_subject experience_headline experience_evolve experience_ignore replicated_experience_soft replicated_shuffled_soft
+bash run.sh value_restate.py cal
+```
+
+把较晚的拟合期按不同预测时刻分成连续三段。按类别分解对数评分的局部导数，考察增大或减小哪些类别的概率在每段都有用。124 个候选中，34 个的整条回答在三个时段的方向都为正，打乱同段标签后有 40 个，简单符号检查不够。这里包括单类别时段，只用于统计诊断。另在相同的查询和常规状态上替换正文，比较早期随机读数、中秩、上一份正文以及真实观测。早期单个机构的训练例数有限，随机读数来自同类公告，不保证同一机构。原先 6 个满足跨读数模型复现条件的提问，无一在每段的导数上都超过 16 组替代读数的均值且累计 Brier 有改善。
+
+不按各组重新选阈值。三段方向稳定且跨读数模型复现的语义自动检索，查询 84 次，宏 F1 为 76.6171%，相对固定背景 +0.806 个百分点，95% 配对时间块区间 [−0.047, 1.771]。与首次查 147 次差 −0.049 [−0.271, 0.177]。节省查询可以观察，尚未证明等效。9B 直接否决同一批候选后 0 次查询。
+
+用三种反馈重问 9B 要不要保留选题。交换选项，取两次对应选项概率的均值，超过一半才接受。未见反馈、真实反馈、同任务打乱反馈的宏 F1 分别为 75.8116%、75.9464%、76.0136%，查询 0、118、67 次。按 118 个时点原样自动检索为 76.7388%。真实反馈比同预算自动少 0.792 个百分点，配对区间 [−1.458, −0.162]。在纳斯达克对标普的例子上，同一提问交换 A、B 后 9B 两次都偏 A，校正后概率恰好 0.5。只作软加权时，三种反馈得到相同总分 76.6662%。应保留选项位置控制。
+
+最后把存档概率输入相同的滚动决策器。新回放使用共同的较早 63 条固定背景概率热身，与原始存档的历史和温度可能不同。base 只替换当前时点，actions 再把过往判决写入，joint 还写入过往概率。三个版本都保证当期没有改概率时精确回退到新回放对应的固定背景。autonomous 放松这条限制，仅用于识别跨期影响。maximum 输出概率最大类别。单元测试核对了独立实现和截断未来后的一致性。
+
+| 组别 | 原存档 | base | actions | joint |
+|---|---:|---:|---:|---:|
+| 固定常规背景 | 75.812 | 75.288 | 75.288 | 75.288 |
+| 首次检索 | 76.666 | 75.226 | 75.302 | 75.666 |
+| 9B 复查，有选题提示 | 76.748 | 75.331 | 75.414 | 75.634 |
+| 自动复查只撤回 | 76.825 | 75.477 | 75.545 | 75.757 |
+| 自动复查扣除重合部分 | 76.901 | 75.418 | 75.398 | 75.518 |
+
+各列都是 1,067 条训练时点上的重复诊断，禁止把跨列差值归给某个单一机制。是否获得最新材料和能否从中形成校准良好的预测，需要分别报告。[WorldReasoner](https://arxiv.org/abs/2606.11816) 也研究了这一区别。[多模态何时有效](https://arxiv.org/abs/2506.21611) 讨论了外部信息相对于强时序模型的额外信号。仅凭重新标定预测不能证明自主检索有效。
