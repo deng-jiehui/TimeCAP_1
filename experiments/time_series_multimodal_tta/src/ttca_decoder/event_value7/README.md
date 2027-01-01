@@ -2212,3 +2212,44 @@ bash run.sh value_family.py amendbid direct feedback,routine,strict,root,no_feed
 |限定在原有机会让两套主题竞争|13|77.823|86.332|67 和 2,131|
 
 真实误差与错位误差虽然对应 105 条不同提案，但最终只有相同的 7 条标普更换，所有分类与概率和原预测方案完全相同。选题竞争在 165 次原有请求上只替换了 13 次，三种子 77.456%、78.453%、77.560%，均值 77.823% ± 0.548。相对原策略 +0.132，改对 3、改错 0，精确 p 为 0.25。截成相同条数后只剩 +0.087，2 对 0 错。相对强自动 +0.581，8 时段区间 [0.090, 1.159]，29 项校正 [−0.177, 1.572]，9 对 5 错，p 约 0.424。此处强自动在所有方法之前已经执行，需区分自动初查与额外行动，且上述校正不覆盖历次方案筛选。所有比较见 `diagnosis/contrast/amendbid/direct` 和 `amendment/bids/cal`。
+
+### 对实际返回的片段做独立于预测结果的相关性检查
+
+```bash
+bash run.sh value_bearing.py prepare cal
+bash ../event_replay7/ready_gpu.sh 0 2 || exit 1
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_bearing.py read cal --physical=0
+bash run.sh value_bearingcheck.py cal
+bash run.sh value_family.py bearingcheck gates paired_relevant,routine,strict,conditional_relevant,root_relevant free_relevant,strict,paired_relevant paired_direct,routine,strict,conditional_direct,root_direct free_direct,strict,paired_direct paired_full,routine,strict,conditional_full,root_full free_full,strict,paired_full paired_general,routine,strict,conditional_general,root_general free_general,strict,paired_general paired_relevant,paired_direct,paired_full,paired_general paired_rejected,strict free_relevant,free_full free_direct,free_full
+```
+
+取每次真实交付最先出现检索词的相关上下文，公告按覆盖度挑片段后恢复原文顺序，讨论按时间从新到旧，最多 1,750 个字符。给同一 9B 预测问题、截止时刻、最新发行时刻、来源、搜索词与摘录，隐藏原预测、分组和答案。三个选项轮换，每个选项在每个位置各出现一次。若有并列则该次不算通过。严格组要求三次均认为有具体证据，宽组允许认为是相关背景，但不能有无关、并列或漏判。对资料的判断不能独立核实事实。相同片段不重复推理。读完再拒绝仍计费。
+
+截成每组 66 篇公告和 2,131 条讨论时，新旧题竞争 147 次交付中，51 次一致判为直接、47 次一致认为是背景、19 次在两类相关判断间变化、6 次一致认为无关、6 次其他分歧、18 次有并列。旧金山查天气按 effect 命中联储声明的一次被一致判为无关。193 份不同输入对应 579 个判断。所有样本保留，三组均请求 165 次。未加核验时新旧题竞争 77.779%，同量条件自动 77.317%，改对 5、改错 0。宽组 77.578% 对 77.330%，4 对 0 错。严格组 77.442% 对 77.338%，2 对 0 错。对应三个差值与组内校正区间分别为 +0.462 [−0.056, 1.202]、+0.248 [−0.125, 0.944]、+0.104 [0, 0.359]。完整差值不能全算到直接相关材料上。
+
+### 对有更新版本的资料先选版次还是先按词打分
+
+```bash
+bash run.sh value_liveissue.py fit cal
+bash run.sh value_livebid.py cal
+bash run.sh value_family.py livebid effect agent_current,routine,strict,agent_as_issued,agent_held,agent_keep_reader,automatic_current,writer_current agent_keep_reader,agent_as_issued,agent_held agent_held,strict,agent_as_issued agent_fixed,automatic_fixed,writer_fixed,strict retrained,routine,strict,agent_current,current_auto,current_statistical,current_writer,agent_as_issued current_auto,strict automatic_current,strict
+bash run.sh value_livepair.py assemble cal
+bash ../event_replay7/ready_gpu.sh 0 2 || exit 1
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_livepair.py review cal --physical=0
+bash run.sh value_livecheck.py cal
+bash run.sh value_family.py livecheck support autonomous_even,routine,strict,statistical_even,original_even,autonomous_earlier autonomous_open,routine,strict,statistical_open,autonomous_even autonomous_even_topic,routine,strict,statistical_even_topic,original_even_topic,autonomous_earlier_topic autonomous_open_topic,routine,strict,statistical_open_topic,autonomous_even_topic autonomous_even_direct,routine,strict,statistical_even_direct,original_even_direct,autonomous_earlier_direct autonomous_open_direct,routine,strict,statistical_open_direct,autonomous_even_direct autonomous_even,autonomous_even_direct,autonomous_even_topic autonomous_open,autonomous_open_direct,autonomous_open_topic
+```
+
+最后几条命令里的 `review cal` 只核对校准组原文相关性。按[气象局关于区域预报讨论的说明](https://forecast.weather.gov/glossary.php?word=afd)和[更新规范](https://www.weather.gov/media/directives/010_pdfs_archived/pd01005003e.pdf)，更新时可能保留旧讨论。在本实验中仅把连续发布产品按同一机构和产品类型归为一组。对历史上每个截止时间只能用已可见的版本。同刻的并列版本全部保留。独立新闻、发言和单次事件报告仍分开索引。后续发布不一定否定早先所有论据，因此这是比较两种信息获取方式的消融。排序函数保持不变。原最高分仍可见时直接复用。
+
+原 165 次查询中 30 次返回的连续公告已有更新，20 次另有命中，10 次无返回。纽约的 5 次多数票改错中 3 次用了旧版，同地 5 次改对中也有 2 次用了旧版。只在当时的索引中选择各组最新发布，不利用截止以后的更正记录。单纯拒绝有更新的回复为 77.766%，重新在新版档案估计阅读参数为 77.615%，重新估计选题和阅读参数为 77.435%。固定原选题、查询时点和阅读参数，只改变查找版本的组为 77.981%，相对原来 +0.158，5 对 2 错，校正 [−0.483, 0.760]。这是探索中表现较好的一组，更新全部学习步骤时该优势没有保住。
+
+|保留旧阅读参数，165 次|自主宏 F1 %|条件自动宏 F1 %|差值，百分点|同时校正区间|多数票改对 / 改错|
+|---|---:|---:|---:|---|---:|
+|自然交付|77.981|77.411|+0.571|[−0.055, 1.377]|7 / 1|
+|自然交付，宽组|77.945|77.649|+0.297|[−0.196, 0.875]|6 / 1|
+|相同实际条数|77.845|77.447|+0.397|[−0.173, 1.163]|5 / 1|
+|相同实际条数，宽组|77.809|77.625|+0.184|[−0.263, 0.886]|4 / 1|
+|相同实际条数，严格组|77.507|77.446|+0.061|[−0.206, 0.340]|2 / 1|
+
+自然交付自主 57 篇和 2,131 条，条件自动 53 篇和 2,406 条。相同条数两边都是 53 篇和 2,131 条，134 次交付。另 31 个时点仍计入。与原题对照同等交付时，新增选题只高 0.022，校正 [−0.250, 0.316]。同条数下新旧索引相差 −0.011，校正 [−0.605, 0.549]。相比不追加的强自动，自然交付 +0.739 [−0.026, 1.697]，同条数 +0.602 [−0.132, 1.547]。宽组自然交付 +0.703 [−0.016, 1.641]，多数票 10 对 2 错，精确 p 为 0.03857，仍未满足整体标准。相关性审查复用 176 份记录，另有 47 份，对相同可见提示去重后追加 123 个判断。明细见 `editions/matched`、`diagnosis/contrast/livecheck/support`。
