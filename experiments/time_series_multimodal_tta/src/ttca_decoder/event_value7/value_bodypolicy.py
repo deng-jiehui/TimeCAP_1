@@ -1,8 +1,9 @@
 """Learn both no-purchase and no-change. Equivalent returned text cannot have query-dependent credit."""
-from value_searchrevision import (INITIAL,SECOND,TRAIN,CLOSE,AUTO,MECHANICAL,MARGINAL,RAW,STANDARD,
+from value_searchrevision import (INITIAL,TRAIN,CLOSE,AUTO,MECHANICAL,MARGINAL,RAW,STANDARD,
     SEED,SEEDS,TASKS,SPEC,ROOT,OUT,SETUP,np,sha,Path,read,publish,monotonic,utc,digest,lru_cache,Counter,
     ArgumentParser,table,checked,manifest,labels,load,lookup,text,signature,visible,query,READY,informative,
-    MISTAKE,COLD,SHAM,PLAIN,UPDATE,HIDDEN,SHIFT,KEYWORD,TREATMENTS,LEDGER,final,feedback,EPSILON)
+    MISTAKE,COLD,SHAM,PLAIN,UPDATE,HIDDEN,SHIFT,KEYWORD,TREATMENTS,feedback,EPSILON)
+from value_keywordclean import SECOND,LEDGER,final,BAG
 from value_bodyresponse import ids,experience,prior,CONFIG,codes,save_npz,MAXIMUM,ENOUGH
 from value_linecredit import direction,take,possible,bids,LEARN,FIX
 from value_purchases import value

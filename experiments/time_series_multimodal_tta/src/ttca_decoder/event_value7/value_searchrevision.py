@@ -1,5 +1,5 @@
 """Use settled returns from earlier searches to revise the topic, then independently rewrite the words."""
-from value_meaningterms import (INITIAL,SECOND,TRAIN,CLOSE,RAW,STANDARD,MECHANICAL,MARGINAL,AUTO,
+from value_meaningterms import (INITIAL,SECOND,TRAIN,CLOSE,RUNS,RAW,STANDARD,MECHANICAL,MARGINAL,AUTO,
     SEED,SEEDS,TASKS,SPEC,ROOT,OUT,SETUP,np,sha,Path,read,publish,monotonic,utc,digest,lru_cache,Counter,
     ArgumentParser,table,checked,manifest,labels,load,lookup,text,signature,visible,targets,query,
     MISTAKE,COLD,SHAM,PLAIN,READY,IDLE,informative,contexts,catalogue,embed,retrieve_all)
