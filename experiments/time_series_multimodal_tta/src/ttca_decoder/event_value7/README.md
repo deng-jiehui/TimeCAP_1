@@ -409,3 +409,20 @@ for phase in fit cal; do
   bash run.sh value_widen.py read --stage "$phase"
 done
 ```
+
+### 把外部证据与重复校准分开
+
+同一训练目标、同一发布时间与同一权重下，同时拟合能看报告数值的预测器和只看原预测的预测器。后者仍知道被解析的报告种类和字段是否存在。它是条件校准对照，不能等同于真正的正文遮蔽。动作通过已结算案例的平均收益选择查询及保留，未取得可用报告时精确回退。历史查询的训练成本在检索记录中另计。概率映射只访问同一策略更早真正使用的修正，排除相同时钟。
+
+日志里改对和改错默认相对未经二次处理的固定概率。比较重读常规背景时必须重新对齐两组，不能直接用该列相减。discount 的 matched/earlier 和 bridge 的 newer/older 两对探索项分别使用不同预测器，不能用于版本归因。逐来源同预测器的版本对照在 value_exchange.controls 中完成。
+
+```bash
+for phase in fit cal; do
+    bash run.sh value_analogue.py "$phase"
+    bash run.sh value_exchange.py "$phase"
+done
+bash run.sh value_discount.py cal
+bash run.sh value_bridge.py cal
+bash run.sh value_stability.py cal
+bash run.sh test_discount.py
+```
