@@ -2449,3 +2449,58 @@ CUDA_VISIBLE_DEVICES=3 bash run.sh value_deletions.py fit delete --physical=1
 读者不知道检索词、命中位置和原预测。删除组仅将同一截取上下文中的命中片段换成占位文字。保留问题、决策日、预测起止时间、发布时间、署名、标题与其余上下文。每个提示哈希只推理一次。遮蔽使用单独的缓存和锁，检查与原文提示没有交集。两种输入共享同一模型及解码设置。读者有专门的证据不足类别。
 
 在拟合段假设每个有效问题在每个可见时点均执行一次，真实误差反馈组共 2,570 次，返回 2,252 次，664 次含全部有效词。删掉命中片段后 926 次在剩余段落中仍可找到全部原命中词，904 次无剩余命中词。计数未含标题。此处是检索审计，实际按时点选择的预算另计。明确要求 SFO 航空预报的检索返回 169 次，仅 1 次取回该类公告。后续将请求范围与正文词分开处理。
+
+### 将查询对象与用词分开，并在执行前锁定比较
+
+在前轮冻结的校准结果中，保留固定常规背景、强自动检索和已更新公告版本的事件方案。先生成后者在训练尾段的预测。以下命令只生成预测和无标签出处记录，不打开训练尾段结局。
+
+```bash
+bash run.sh value_lexfetch.py review
+bash run.sh value_lexbid.py review
+bash run.sh value_amendindex.py review
+bash run.sh value_amendbid.py review
+bash run.sh value_liveissue.py review
+bash run.sh value_livebid.py review
+bash run.sh value_livepair.py assemble review
+```
+
+```bash
+bash run.sh value_addresscue.py draft
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_addresscue.py write --physical=0
+bash run.sh value_addresscue.py sign
+bash run.sh value_telegraph.py fit cal
+```
+
+对前一轮自由生成的每条草稿，先在拟合段开始的 2/5 处划线，只用线前已结算的历史。由当时可见的材料构建来源和标题目录，记录每条草稿返回的产品类别、有效词、覆盖与高估低估案例。9B 可以放弃、改写、改主题、明确指定可见类别或发布者，也可保留任意来源。平移误差、无结局、无草稿三组分别控制反馈。显式限制仅使用目录内的产品和发布者。无法解析的请求拒绝执行。搜索词默认直接在正文中匹配，指定来源但没有命中正文时只读该来源最新公告的开头，并记录这一回退。对照保留相同的来源权限和回退。给定相同的发布时间与来源，分别使用原问题、历史误差词、前次查询、连同目标和任务的长问题、空词表，使改写、定位和简单地打开公告可区分。
+
+旧金山例子的来源预检在拟合段 234 个时点中，227 个能取到 KSFO 合规航空预报。原词中 23 次通过正文召回，204 次仅定位到公告。其余 7 次没有符合范围的公告。此计数未使用预测分数。
+
+### 一次请求的收益和保留原预测
+
+1. 读者对各个候选类别和证据不足给出概率。默认仅当某个结果的概率严格大于证据不足时，允许它作为方向证据。去掉类别均值，保留证据质量。只用过去已结算的数据，在原发布的预测上估计新增方向与误差之间的关系，先扣除常数和原预测可解释的变化。回归的校正项仅用于估计价格。恒定方向、负收益、缺失不产生正系数。单类最大调整为 log(2)。
+2. 前 2/5 之后每 16 个时点向前走一次。每次只使用本块首个决策前已结束的窗口。记录历次调整前后概率损失、净改对数、是否实际变化和方向。每条查询用同一规则决定能否购买，需同时有全局与相似原预测的历史收益，并有足够次数。若所有可行修正都不可能改变任何一个训练种子的类别，保留原预测。符合条件的候选中只发出一个请求。被记录为缺失、证据不足、或历史上同方向修正不合格时，逐位保留既有概率。
+3. 控制组包含取消事前拒绝、取消读后方向把关、平移历史回报、仅用历史词或原问题、只遮命中段、删除后支持消失才允许调整。额外比较让自动候选加入或移出相同决策集合，完全相同的出价优先选自动。所有可行动日期上的候选读取属于离线消融成本，每个方法的执行成本单独报告。同预算自动组逐日匹配自主请求，未命中也计费。某个同题无反馈对照主动放弃的情形单列，不能当作等请求量。
+4. 直接把上述规则用于三种冻结的起始状态，分别检验固定常规背景、强自动检索、既有事件方案。每种状态的比较只涉及追加请求。历史价格均在常规背景上估计，转用更强的起始状态时不会重新估计。候选的读取覆盖任一状态有机会改变决策的全部时点，未读的时点一致保留，全体时点仍参与评估。原训练期尾段未打开答案。下列比较仅在多次用于研究的校准段开展，组内同时区间没有消除过往方案探索造成的选择偏差。
+
+其中 initial 的拟合段推理使用上节原文与遮蔽命令。address 的拟合段在执行其 settle 之前额外运行下列命令，缓存命中时不重复推理。
+
+```bash
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_linebatch.py address fit read --physical=0
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_linebatch.py address fit delete --physical=1
+```
+
+```bash
+for plan in initial address; do
+  bash run.sh value_linebatch.py "$plan" settle
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_linebatch.py "$plan" cal read --physical=0
+  bash ../event_replay7/ready_gpu.sh 1 3
+  CUDA_VISIBLE_DEVICES=3 bash run.sh value_linebatch.py "$plan" cal delete --physical=1
+  bash run.sh value_linetrial.py "$plan" cal
+done
+bash run.sh value_family.py linefirst mechanism routine_autonomous,routine,routine_statistical,routine_auto,routine_erase,routine_fixed,routine_use,routine_shuffle,routine_history_same,routine_raw_same,routine_standard_same,routine_placebo_same,routine_blind_same routine_pool,routine,routine_statistical,routine_equal,routine_pool_erase routine_autonomous_essential,routine,routine_statistical_essential strict_autonomous,strict,strict_statistical,strict_auto,strict_erase,strict_fixed,strict_use,strict_shuffle,strict_history_same,strict_raw_same,strict_standard_same,strict_placebo_same,strict_blind_same strict_pool,strict,strict_statistical,strict_equal,strict_pool_erase strict_autonomous_essential,strict,strict_statistical_essential event_autonomous,event,event_statistical,event_auto,event_erase,event_fixed,event_use,event_shuffle,event_history_same,event_raw_same,event_standard_same,event_placebo_same,event_blind_same event_pool,event,event_statistical,event_equal,event_pool_erase event_autonomous_essential,event,event_statistical_essential
+bash run.sh value_family.py lineaddress mechanism routine_autonomous,routine,routine_statistical,routine_auto,routine_erase,routine_fixed,routine_use,routine_shuffle,routine_misled_same,routine_unpriced_same,routine_catalog_same,routine_unbound_same,routine_indexed_same,routine_question_same,routine_unchanged_same,routine_subjects_same,routine_typed_same,routine_anchor_same,routine_error_same routine_pool,routine,routine_statistical,routine_equal,routine_pool_erase routine_autonomous_essential,routine,routine_statistical_essential strict_autonomous,strict,strict_statistical,strict_auto,strict_erase,strict_fixed,strict_use,strict_shuffle,strict_misled_same,strict_unpriced_same,strict_catalog_same,strict_unbound_same,strict_indexed_same,strict_question_same,strict_unchanged_same,strict_subjects_same,strict_typed_same,strict_anchor_same,strict_error_same strict_pool,strict,strict_statistical,strict_equal,strict_pool_erase strict_autonomous_essential,strict,strict_statistical_essential event_autonomous,event,event_statistical,event_auto,event_erase,event_fixed,event_use,event_shuffle,event_misled_same,event_unpriced_same,event_catalog_same,event_unbound_same,event_indexed_same,event_question_same,event_unchanged_same,event_subjects_same,event_typed_same,event_anchor_same,event_error_same event_pool,event,event_statistical,event_equal,event_pool_erase event_autonomous_essential,event,event_statistical_essential
+```
