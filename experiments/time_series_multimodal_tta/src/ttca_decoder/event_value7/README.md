@@ -1250,3 +1250,44 @@ bash run.sh value_diagnostic.py plenary agent agent routine complete calendar on
 | 联合检索 | 76.541 | 0 | 0 / 0 |
 
 151 个时点，371 个请求，440 个引用计费单位，311 个有可用字段。等费组核对每个时点的请求数和费用明细，多次匹配到本组的同一字段会缩小可比较范围。相同请求中用自动方法重选读法与主组输出一致。单独首项 91 个时点，涉及不同的搜索决策，不能把 0.579 解读为同日期追加两份材料的净损失。区间都是探索性逐对区间。
+
+## 反例检索及其实际调用情况
+
+```bash
+bash run.sh value_priceread.py cal
+bash run.sh value_diagnostic.py followups agent agent one first_learned first_two_learned first_open first_keep second_learned third_learned full_open full_old
+bash run.sh value_facets.py
+bash run.sh value_sense.py plan
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_sense.py write --physical=0
+bash run.sh value_qualifier.py
+bash run.sh value_subtype.py fit cal
+bash run.sh value_stipulate.py cal
+bash run.sh value_diagnostic.py stipulate agent agent routine calendar global plain wrong equal_global same_global post_free post_none force_search taught_affirm same_taught_affirm same_taught_combined edit_affirm past
+bash run.sh value_resubmit.py plan
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_resubmit.py write --physical=0
+bash run.sh value_clausebook.py fit cal
+bash run.sh value_renewed.py cal
+bash run.sh value_diagnostic.py renewed agent agent routine calendar global initial skip stat auto structural misled same_global equal_global same_stat same_skip same_structural same_misled post_free past hidden on_routine
+```
+
+固定 151 个购买时点，其他材料即使被遮蔽仍计成本。只用首项 76.8345%，前两项 76.6824%，使用全部 76.5408%。全部相对首项的宏 F1 差 −0.294 个百分点 [−0.737, 0.075]。相对前两项 −0.142 [−0.282, −0.036]，多数票改对 0 条、改错 3 条。这个区间只作训练诊断，未校正多个探索性比较。
+
+纽约从无雨改成有雨的五次错误都出现在有雪或冰冻描述的日期。此前更早的 585 个训练时点中，预报提到冰冻类现象且未提雨、阵雨和雷暴的 56 天，只有 2 天符合目标。与后者同时出现的 37 天中，15 天符合目标。此处的计数仅用于检查错误成因。将上述现象用作调研方向后，这段校准历史不能证明后续算法独立有效。根据[美国气象局 PFM 规格](https://www.weather.gov/media/notification/dir/PFM_Specifications.pdf)的 3.10 至 3.14 节，从原始发布版补充 12 小时积雪量和微量积雪，按结束时刻解释整段量，天气类型按三小时栏所标时点读取。空白只表示没提及。所有类别、发布服务和数据集用相同的查询接口、判据和更新程序。
+
+第一次让 9B 为每个来源和假设分别写支持词与反例词。228 个提示中 203 个匹配、14 个未匹配、11 个主动停止。真实反馈的 38 对中 35 对重叠，其中 16 对去重后丢失了所有支持词。第二次冻结第一问，先统计第一问没命中的已结算案例，再要求 9B 根据该部分历史预测落差改写反例，不允许重复第一问。108 个提示位置，101 个不同的实际请求，80 个位置匹配，22 个停止，6 个格式或匹配失败。没有结果的时点和不搜的时点仍计入总分。只有早期训练记录影响提案，随后一段估计是否值得搜索。发布前对匹配训练表达和预测类别相同的估计直接复用。
+
+将同一发行物的回答分成没有提及、不同强度的支持、不同强度的反例及两者并存。先估计每种回答的条件概率和历史得分，再解出共同的对数几率偏移，使各个可能回答加权后的预测恢复搜前概率。用滚动分类规则评估预期价值，读后可直接保留。原始时间和可用性不参与生成的打分。证券报价按原始可复核端点计费，公告按份或公告主题计费。账单保存查询、收入词、反例词、发行时点与原件摘要。统计匹配组按相同时点、相同账面成本查找，单独保留指定相同文档的对照。
+
+| 训练校准组 | 宏 F1 % | AUROC % | 第二次改写相对该组的宏 F1 百分点与 95% 配对区间 |
+|---|---:|---:|---:|
+| 保留强自动与日历 | 76.994 | 85.952 | −0.416 [−1.117, 0.191] |
+| 自动选词 | 77.076 | 86.222 | −0.498 [−1.388, 0.298] |
+| 同日期同费用自动 | 76.333 | 85.894 | +0.245 [−0.720, 1.250] |
+| 同文档自动 | 76.699 | 85.896 | −0.121 [−1.079, 0.880] |
+| 首次独立提问 | 76.597 | 85.970 | −0.019 [−0.754, 0.627] |
+| 只取支持项 | 76.723 | 85.938 | −0.145 [−0.631, 0.224] |
+| 只排除已用词 | 76.633 | 85.859 | −0.055 [−0.711, 0.610] |
+| 错配条件反馈 | 76.827 | 85.907 | −0.249 [−0.762, 0.237] |
+| 第二次改写 | 76.578 | 85.906 | 0 |
+
+首版相对同日期自动 −0.114 [−0.656, 0.559]，相对不读新材料 −0.397 [−0.803, −0.007]。第二次改写 122 个查询中有 3 个没有可用结果。纽约召回的 20 项都是 KJFK，另外 102 项是历史价格区间。模型写出了降雪词，实际没有选中那份当地预报。错误减少无法归因于生成了更准确的词。以上只使用训练期的 1,067 条重复校准记录。
