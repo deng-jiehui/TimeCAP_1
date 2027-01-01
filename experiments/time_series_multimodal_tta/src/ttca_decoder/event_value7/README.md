@@ -1500,3 +1500,23 @@ bash run.sh value_forumposts.py
 bash run.sh value_barview.py
 bash run.sh value_screens.py
 ```
+
+### 新归档的时钟、正文索引和提问步骤
+
+对每个可确定秒数的行情快照，按照纽约当地时区转换为 UTC。只用 2020 年同一标的重叠的五分钟变动，不读取预测答案。冬季和夏季在零偏移下的相关分别为 0.977 和 0.889，错开一小时都小于 0.06。两份周文件只有分钟时间且含同刻多条记录，全部排除。保存 206,247 个分钟快照，留 10 分钟缓冲，窗口末端固定在截止前 12 分钟，缺行不补。计算分位只允许用同标的、同窗长和更早的截止时点，至少 15、至多 60 条记录。不同窗口之间可能重叠。实际统计单位是预测样本。原有报价衍生的分位继续单列，不能算作新增信息源。
+
+讨论正文去链接、账号引用和全体共有的基金代码。按 UTC 可用日对规范化后的内容去重，丢弃 84,093 条没有可检索词的记录以及 40,063 条重复项，保留 2,617,788 条。倒排表按可用时刻与稳定序号排序。检索只用此前 24 小时的匹配词，不使用全库词频或未来的相关性分数。每次至多返回最后 32 条命中的消息。消息中的立场是自报意见，命中词语不能证明一个事件确实发生。对于已发行的新闻和公报，按词面覆盖、文本密度和时效返回一份文档。只搜标题时连排序也不接触正文和正文长度。索引统计字数、文章数和帖子数，比较时需识别不同计费单位。
+
+第一轮在 156 个离线提案中得到 25 个选题和 131 个停止。停止发生在准备候选库的阶段。第二轮为提案者提供更早的档案词汇、第一次的提案以及缺失原因，把提出假设和实际付费分成两个决策。9B 写了 156 个候选，重写时去重后共 91 个不同的提示。非实时报价不能被解读为实时指数，数量类提问只允许向明确的标的发起。交易基金的活动度不是整个指数的成交量。[大阪交易所日统计](https://www.jpx.co.jp/english/markets/statistics-derivatives/daily/index.html)通常次一营业日当地九时才更新，不能用来填补更早的日经盘中查询。
+
+```bash
+bash run.sh value_snaptime.py
+bash run.sh value_baskets.py
+bash run.sh value_streamtext.py
+# 以下命令在确认物理卡 0 空闲且为 3090 后逐条启动
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_beats.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_beats.py language --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_briefing.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_briefing.py language --physical=0
+bash run.sh value_topicviews.py fit cal
+```
