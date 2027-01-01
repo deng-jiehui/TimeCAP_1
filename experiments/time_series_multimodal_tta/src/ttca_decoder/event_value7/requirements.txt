@@ -7,3 +7,4 @@ scikit-learn
 scipy
 Pillow
 tabicl==2.2.1
+xlrd==2.0.2
