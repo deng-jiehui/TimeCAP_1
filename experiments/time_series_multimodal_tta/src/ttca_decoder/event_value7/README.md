@@ -2170,3 +2170,45 @@ bash run.sh value_lexeffect.py
 |9B 组 165 次，对照为原题|32 篇和 1,022 条讨论|76.858|76.800|77.281|77.376|
 
 以相关词作对照，以上两套行动的提题主效应分别为 +0.503 和 +0.408，改写主效应为 +0.474 和 +0.845。9 个对比校正后只有统计组日期的改写效应区间 [0.114, 1.721] 排除零。将相关词换为原题直搜，提题为 +0.500 [−0.340, 1.661]，改写仅 +0.018 [−0.126, 0.173]。统计扩词自身可能有害。这里改写是允许按历史反馈在两个版本中选择，不能推断每次强制改写都有益。交互作用均未排除零。对应数据在 `lexical_control/analysis`、`lexical_control/bids/cal` 与 `trials/lexbid/cal`。
+
+### 换了查询到底改变了什么
+
+```bash
+bash run.sh value_lexorigin.py
+```
+
+逐一核对每份公告编号、讨论交付序列和行情项目。以替换两组预测的两种先后次序计算宏 F1 贡献，保留每个样本和种子的分类。按取回材料、是否改变强自动类别、是否额外调用分别做分解，三种分法之间不能相加。详见 `lexical_control/origin`。
+
+新旧题竞争相对原题的 0.119 个百分点中，已有请求上的替换贡献 +0.132，新请求 −0.013。按材料分解，换了返回材料的部分贡献 +0.075，同份材料 +0.044。多数票改对三次都来自纽约。把 gfs nam 换为 gfs nam rain 时，2015-01-05、2015-03-20 换了公告，2015-01-27 仍用原公告。新增行情未修复多数票。直接用原题当改写对照时，选题的 +0.500 中 +0.475 来自收到不同材料的那些时点，按是否改变强自动类别分解却只有 +0.114 来自改变类别的时点。换到不同材料不能说明有新增事实得到核实。
+
+### 在相同机会下直接学习给旧问题补哪个词
+
+```bash
+bash run.sh value_amend.py collect
+bash ../event_replay7/ready_gpu.sh 0 2 || exit 1
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_amend.py write --physical=0
+bash run.sh value_amend.py assemble
+bash run.sh value_amendindex.py fit
+bash run.sh value_amendindex.py price
+bash run.sh value_amendindex.py cal
+bash run.sh value_amendbid.py cal
+bash run.sh value_family.py amendbid direct feedback,routine,strict,root,no_feedback,rotated,residual,neighbor,question,switch,joint,with_model_bank,force_feedback,rank_feedback switch,root,strict joint,root,strict force_feedback,force_no_feedback,force_rotated,force_question,root left_root,right_root left_no_feedback,right_no_feedback left_rotated,right_rotated left_residual,right_residual left_question,right_question left_neighbor,right_neighbor left_switch,right_switch left_joint,right_joint
+```
+
+先找更早时期里含有原词的记录。剔除原概率和主题强度可解释的词频后，检查其余词与预测误差的关联。将这种线索、残差沿时间循环错位后的线索或无线索分别给同一个 9B。只允许新增一个词或放弃。另设直接提取预测问题中的高关联词、历史共现词、误差相关词三组控制。127 个可修改的原查询共 381 个模型提示。真实线索 115 个有效修改、9 个重复词和 3 个格式失败。错位组 113、4、10，无提示组 118、0、9。重复或失败沿用原词。三组未明确回复停止。
+
+相同的 165 次机会，按目标类别、历史概率和时钟保持原先决策。只有新词在整体和相似预测中相对原词改善概率损失、未净增加误判、支持数足够且当前仍可影响决策时才接受修改。未命中、拒绝及未搜索样本仍计入。两段各回放 647 列新的历史查询，重复列复用，按 16 个时点向前估计后续收益。没有追加 9B 预测。另核对直接替换、按原排序替换、按同等交付量截短，以及上轮两套主题仅在原查询日竞争的结果。
+
+|校准段 1,067 条|替换次数|宏 F1 %|AUROC %|实际公告和讨论条数|
+|---|---:|---:|---:|---:|
+|沿用原题与已选的写法|0|77.692|86.348|66 和 2,131|
+|基于历史误差补词|7|77.692|86.348|66 和 2,131|
+|误差错位|7|77.692|86.348|66 和 2,131|
+|不给误差|0|77.692|86.348|66 和 2,131|
+|机械使用误差相关词|8|77.474|86.333|66 和 2,131|
+|机械使用共现词|38|77.480|86.323|66 和 2,131|
+|机械补预测问题中的词|7|77.703|86.342|66 和 2,131|
+|真实反馈后直接替换|165|77.275|86.301|79 和 2,534|
+|限定在原有机会让两套主题竞争|13|77.823|86.332|67 和 2,131|
+
+真实误差与错位误差虽然对应 105 条不同提案，但最终只有相同的 7 条标普更换，所有分类与概率和原预测方案完全相同。选题竞争在 165 次原有请求上只替换了 13 次，三种子 77.456%、78.453%、77.560%，均值 77.823% ± 0.548。相对原策略 +0.132，改对 3、改错 0，精确 p 为 0.25。截成相同条数后只剩 +0.087，2 对 0 错。相对强自动 +0.581，8 时段区间 [0.090, 1.159]，29 项校正 [−0.177, 1.572]，9 对 5 错，p 约 0.424。此处强自动在所有方法之前已经执行，需区分自动初查与额外行动，且上述校正不覆盖历次方案筛选。所有比较见 `diagnosis/contrast/amendbid/direct` 和 `amendment/bids/cal`。
