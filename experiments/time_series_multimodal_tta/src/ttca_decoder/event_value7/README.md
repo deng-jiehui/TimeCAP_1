@@ -917,3 +917,30 @@ bash run.sh value_diagnostic.py foils agent agent routine auto bare reversed def
 | 遮蔽两侧相似度 | 75.8116 | 158 |
 
 相对常规 +0.024 个百分点 [−0.152, 0.204]，多数票改对 2、改错 1。相对本轮自动组合 +0.601 [0.061, 1.177]。相同请求时点，换成任务和答案文字并使用该词对自身的历史读数，智能体反而低 0.055 [−0.469, 0.276]。这一比较同时改变了阅读参数。以上为块长 8 的描述性校准区间，不能据此声称超过历史较强自动方法。丢失改动机会、搜索后拒绝和缺失报告分开计算。已有片段替换实验须保留词对编码、校准和采纳规则后才能进一步归因。
+
+### 保持阅读器和训练历史不变的正文替换
+
+```bash
+bash run.sh value_foilsub.py cal
+bash run.sh value_diagnostic.py foilsub agent agent routine find_definition find_dictionary find_statistical find_literal find_history find_target find_dual find_title find_previous find_bare find_reversed read_definition read_literal read_dictionary read_statistical read_bare
+```
+
+同一批 158 次请求上，用原来的提问词对、分数刻度、历史系数和方向门重新读替换文档，程序先与已保存的预测逐项核对。自主找到的文章相对统计排序为 −0.076 个百分点 [−0.347, 0.172]，多数票改对 4、改错 4。相对同篇仅取标题为 +0.316 [0.065, 0.574]，相对最近一次已读文章为 −0.186 [−0.450, 0.062]。这些是校准分析。利用正文的收益不能直接归给自主检索。
+
+## 由缺口提问扩展可审计的公开资料
+
+```bash
+bash run.sh value_cfe.py
+bash run.sh value_convective.py
+bash run.sh value_outlookmap.py
+bash run.sh value_fieldwork.py electric exchange outlook
+bash run.sh value_cardsheet.py
+```
+
+已记录的选题中有休斯敦雷暴展望和美股波动率期限结构。按这两条需求补建通用数据接口，整理和核对过程有人参与，所有方法共享同一份存档。网络下载按来源分块，校验后可加 `--offline` 验证。几何解析依赖 requirements 中的 pyshp、shapely。三类内容保留原发布时间、保守可用时间、实际访问地址、内容摘要值和目标对应关系。仅使用早于决策的资料。
+
+- [IEM 雷暴展望](https://mesonet.agron.iastate.edu/request/gis/outlooks.phtml) 按原始发布时间加一小时，按第 1、2 天选有效时段重叠的最近一个版本，缺范围或无一般雷暴图层时不推断零风险。保留市中心及周围九点的覆盖程度，原坐标为 NAD83，按经纬度直接投点，边界附近有位置近似。共 5,740 份时段和地点记录，对应 2,965 个决策。
+- 同一条逐时预报的电活动行补 10,290 份。[早期和后期字段](https://www.weather.gov/media/mdl/lampheaders_201403.pdf) 分开保留，缺项与零值分开，双小时量仅在整个有效区间落入窗口时读取。这些行与同一期的原预报共享一份发行记录。
+- [Cboe 月度波动率期货](https://www.cboe.com/markets/us/futures/market-statistics/historical-data/futures/) 的 42 个合约有 7,901 条非到期日记录。假设纽约当地交易次日 09:30 才可用，选择 5 天内到期月份连续的前六个未到期合约，保留每份曲线的 6 个来源。历史文件可能有事后订正。不能据此认定其为逐刻保存的实时版本。831 张日期与期限组合不同的表，部分时点多个任务共用。计算开销应分别列出读表和底层记录次数。
+
+混合目录只要求最早一段有至少 24 天可用，数据接口按材料的时间轴和单位组织。保留每次查阅的来源 ID、附加字段的来源 ID、覆盖掩码和可用时刻。正文的表格转录只包含预测时点能获得的量，没有任何结果列。发布时间延迟为保守约定，非实测延迟。数据及正文在本地缓存，仓库仅存程序与复现说明。
