@@ -2697,3 +2697,36 @@ bash run.sh value_extraeffects.py
 | 自动 | 76.106 | 76.677 | 76.542 | 76.989 | +0.374 [−0.442, 1.462] | +0.509 [−0.262, 1.345] |
 
 对照改为用原题直搜，两套时点下的改写差值分别为 0、−0.102。与只准使用初版 9B 选题相比，允许修订题目参加竞价，两套时点等量后的宏 F1 差值均为 0。新选题与修订旧题是两种干预，不能将正的主题差值归因于自进化。结果和请求量在 `diagnosis/knownpart/extraorder/cal`，主比较在 `diagnosis/contrast/extraaccount/services`。
+
+### 指定来源并改写后究竟有没有增量
+
+```bash
+bash run.sh value_tworeceipts.py address cal
+bash run.sh value_family.py twoaddress decomposition open_aa,routine,strict,open_mm,open_am,open_ma,open_oa,open_an,open_aa_unique open_an,routine,strict,open_mn,open_on open_aa_unique,open_mm_unique even_aa,routine,strict,even_mm,even_am,even_ma,even_oa,even_an,even_aa_unique even_an,routine,strict,even_mn,even_on even_aa_unique,even_mm_unique open_aa,open_ar,open_ax,open_au,even_aa
+bash run.sh value_packetcredit.py address
+bash run.sh value_switchreader.py address cal
+bash run.sh value_family.py switchaddress held aa_aa,routine,strict,mm_mm,mm_aa,mm_aa_zero,aa_mm,am_aa,ma_aa,aa_am,aa_ma aa_mm,mm_mm aa_mm_zero,mm_mm mm_aa,mm_mm one_aa,one_mm,one_ma,one_ma_zero,one_am,strict one_am,one_mm one_am_zero,one_mm one_ma,one_mm
+bash run.sh value_switchcredit.py address
+```
+
+基于先前学习的历史收益，对 9B 选定来源并改词的方式，用两种读法重放。能明确读出的原文立场和给定常规概率后的条件更新，在固定常规、强自动、第一轮自主的基础上均未安排第二轮自主查询。训练可出价的 55 个位置里没有一个属于主动修订组。零检索不等价于所有候选都成功查询后被拒绝。结果如下，统计单元是同一批 1,067 个训练校准时点。
+
+| 条件更新，以第一轮自主为起点 | 追加请求 | 未命中 | 命中但无明确立场 | 有立场但拒绝 | 改概率 | 至少一种子改类 | 七项宏 F1 % |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 可不查，自主 | 0 | 0 | 0 | 0 | 0 | 0 | 77.981 |
+| 同日自动 | 0 | 0 | 0 | 0 | 0 | 0 | 77.981 |
+| 自由自动 | 195 | 30 | 49 | 9 | 107 | 8 | 77.893 |
+| 要求可以改变类别时必查，自主 | 364 | 62 | 167 | 78 | 57 | 3 | 77.897 |
+
+同日等量两步比较退化为第一步。第一轮自主对自动为 77.845% 对 77.447%，差 +0.397 个百分点，按本比较族校正的时间块区间 [−0.172, 1.159]，改对 5、改错 1，精确 p 为 0.219。依次固定双方读者交换材料，材料分量均值 +0.195 [−0.216, 0.671]，判读分量均值 +0.202 [−0.229, 0.668]。既无第二步增量，也无法把上述差值全部归功于选材。未取得新的通过结果。训练后段生成了首轮 livecheck 和 contentscope 的预测，未读其答案。
+
+### 公司公告正文及可用时间
+
+```bash
+bash run.sh value_issuertext.py --fetch
+bash run.sh value_issuertext.py
+```
+
+2019 至 2021 年，按自然年公告日计，共收集苹果、微软、亚马逊、Facebook、Alphabet 各 12 份季度业绩稿。只作稀疏事件的来源与时间验证。名单在 [2017 年的一篇市场报道](https://www.investing.com/analysis/tech-stocks-bounce-back%2C-help-wall-st.-indexes-reach-new-highs-200195012) 已共同出现，无法代表指数成分。原网址和内容摘要值见 value_issuerlinks.py。公告版本保存在本地。网络文件若改变，需提供清单对应字节才能复现。此次使用 pypdf 6.12.1 与 Beautiful Soup 4.15.0。网站正文只取新闻稿节点，PDF 提取全部可读页。36 份 PDF 共 431 页，含三个只有空格的尾页，另有 24 份网页。标准化文本合计 1,414,696 个字符。保留公告原表格数字和声明，尚未核实每一个财务数字或原表的结构。对照 [8-K 受理索引](https://huggingface.co/datasets/ZipLime/sec-8k-events) 固定版本，只接受同一公司、印刷日期一致、非估计且未经修订的唯一 2.02 记录。公告的可用时刻取受理后一小时和美东次日零点中的较晚者，严格早于查询截止时刻。现代网站留存的同日历史稿没有同期网页快照证明。按财年选取易错，微软的起止稿为 2019 财年第二季、2022 财年第一季。
+
+60 份公告只对应 39 个自然发布日。按标普已配对的拟合、校准、尾段时钟，最近 24 小时覆盖依次为 23/383、6/148、6/149，最近七天为 60/383、20/148、15/149。时间覆盖不代表内容相关。未把发布数当作盈利超预期，也未计入已完成的消融。原始资料与结局文件均不上传。
