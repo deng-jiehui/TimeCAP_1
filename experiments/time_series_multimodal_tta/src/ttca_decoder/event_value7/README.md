@@ -557,3 +557,27 @@ bash run.sh value_apprentice.py cal
 第一步保持与 timed 完全相同的检索时点和返回值，将读数规则固定为当初积累决策经验时所用的字段、时窗和方向。另设只固定采纳比例、用新字段、用旧版材料和强制接受的对照。第二步分别将真实预测收益、只含检索命中信息、打乱结算结果的反馈交给同一个模型。选题由历史已结算预测的误差与当前最接近的两个候选答案决定。新提问可改写原题，也可提出其他主题或终止。每个时点只读同一档案中的一份可用材料。回复相同则复用同一读数，无命中也计搜索。不同提问词是否改变材料、概率与类别要分别核对。
 
 在重复使用的训练校准段，new_teach 与 new_no_result 同时查询 632 次，218 次措辞发生变化，正文和预测变化均为零。对比 new_agenda，自由换题时有 560 次读到不同段落，319 个时点有概率变化，3 个时点至少一个种子的类别有变化。以上完全相同的预测不能作为相互独立的证据。没有发现文字反馈本身改善了分类。apprentice 与 anchored 的出题信息量不同，不能把两次试验的总分差直接归给改写器。
+
+### 证据能否迁移，能否在查阅前写清什么时候值得问
+
+```bash
+bash run.sh value_transfer.py fit cal
+bash run.sh value_portable.py cal
+bash run.sh value_dates.py
+bash run.sh value_almanac.py
+bash run.sh value_predicates.py early fit cal
+bash run.sh value_findings.py cal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_scrutiny.py cal judge --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_scrutiny.py cal query --physical=0
+bash run.sh value_exceptions.py cal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_words.py cal embed --physical=0
+bash run.sh value_words.py cal search
+```
+
+迁移试验只允许答案定义相同且已经结算的任务共享统计。对每份实际返回的公告，从印刷值的历史秩中去掉常规概率、提前量与季节可解释的部分，同一来源有多个站点时每时点总权重为一。比较本任务、其他任务、全部、方向一致、打乱标签和只看可预测部分。在反复使用的 1,067 个训练校准时点，共享历史的自主检索宏 F1 为 74.3860%，低于固定背景的 75.8116%。不能用少数任务的排序改善代替总体分类改善。
+
+日历来自[美国 2019 年排期](https://bidenwhitehouse.archives.gov/wp-content/uploads/2018/09/pfei_schedule_releasedates_2019.pdf)、[2020 年排期](https://trumpwhitehouse.archives.gov/wp-content/uploads/2019/09/pfei_schedule_release_dates_2020.pdf)、[2021 年排期](https://bidenwhitehouse.archives.gov/wp-content/uploads/2020/09/pfei_schedule_release_dates_2021.pdf)、[2022 年排期](https://bidenwhitehouse.archives.gov/wp-content/uploads/2021/09/pfei_schedule_release_dates_2022.pdf)和日本国立天文台的[原表与修订说明](https://eco.mtk.nao.ac.jp/koyomi/yoko/index.html)。原文和版本哈希留在本地。每年取美国八个统计系列的原定日期，统一在上一年 12 月 1 日之后可用。日本原表按印刷或修订日期再延迟 72 小时。使用预测窗口最后一个 UTC 日历日，正文只代表排期，无法证明届时实际发布。日经标签的休市日持平效应应当作为观测日历单列。它不能证明下一次真实交易的方向可预测。
+
+第一段训练历史产生可验证的问题。支持数至少五次，数值问题用早期分位值及端点，短语必须在一个原文段内出现，日历以按时可见的表为准。每个问题预先承诺只允许一次检查。语义相同的命中依次按发布日期、稳定标识选择证据。命中前不用当天任何候选材料决定查什么。前后两段各扣除结算隔离期，评价同方向概率修正的对数分数，同时扣除背景可解释的偏差。用每类被尝试的问题数收缩。这里的分值不是显著性检验。9B 对每类靠前的 16 个不同主题交换选项顺序做机制审核。自动对照可用全部主题，另比较同预算、相同短名单、去日历、遮掉证据、使用前一期、强制搜索等版本。
+
+结构化检查直接返回满足断言的第一份证据，未找到也计费。自由搜索只读档案按检索词排第一的材料，若无法核实预先承诺的证据则保留原预测。两种工具分开分析。比较符修复只接受与原定方向和数值完全匹配的表达式，原解析分支始终保留。9B 通过 13 个条件，实际只用了 3 个。结构化检查 29 次，8 次命中，宏 F1 为 75.5488%。在有候选的时点全部查询共 452 次，分类相同，排序和概率分数略差。自由改写和自动模板均只核实一条正文，分别为 75.7683% 与 75.8317%。这些结果无法证明自选题、改写或日历具有独立的预测优势。完整校准对照见 portable、exceptions、verbal 三个目录。时间顺序末段仍未计分。
