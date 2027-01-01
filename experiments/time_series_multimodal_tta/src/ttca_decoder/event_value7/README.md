@@ -944,3 +944,44 @@ bash run.sh value_cardsheet.py
 - [Cboe 月度波动率期货](https://www.cboe.com/markets/us/futures/market-statistics/historical-data/futures/) 的 42 个合约有 7,901 条非到期日记录。假设纽约当地交易次日 09:30 才可用，选择 5 天内到期月份连续的前六个未到期合约，保留每份曲线的 6 个来源。历史文件可能有事后订正。不能据此认定其为逐刻保存的实时版本。831 张日期与期限组合不同的表，部分时点多个任务共用。计算开销应分别列出读表和底层记录次数。
 
 混合目录只要求最早一段有至少 24 天可用，数据接口按材料的时间轴和单位组织。保留每次查阅的来源 ID、附加字段的来源 ID、覆盖掩码和可用时刻。正文的表格转录只包含预测时点能获得的量，没有任何结果列。发布时间延迟为保守约定，非实测延迟。数据及正文在本地缓存，仓库仅存程序与复现说明。
+
+## 在原预测相近、结果相反的历史上追问反例
+
+```bash
+bash run.sh value_waves.py fit cal
+bash run.sh value_wavegain.py fit cal
+bash run.sh value_spectra.py fit cal
+bash run.sh value_crossquestion.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossquestion.py ask --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossquestion.py measure --physical=0
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_crossindex.py embed --physical=1
+bash run.sh value_crossindex.py search
+bash run.sh value_hearing.py fit cal
+bash run.sh value_proceeds.py cal
+bash run.sh value_counterbrief.py cal prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_counterbrief.py cal write --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_counterbrief.py cal embed --physical=0
+bash run.sh value_counterbrief.py cal search
+bash run.sh value_crossbid.py cal
+bash run.sh value_diagnostic.py crossbid agent agent routine statistical statistical_matched target history target_matched history_matched matched permuted receipt independent catalogue joint daily mask prior pay force keep
+```
+
+复用小时和按天的历史标签，逐报告分别学习日事件与分时成分的概率。每种读法使用三次训练各 96 棵极端随机树。分时成分只用于已经发布且维度相符的序列，其余使用整份报告。用于打分的分时外部概率先平均三个模型再与三份常规预测分别结合，外部模型的三个成员不当作三份独立的测试数据。另一路用报告内位置、峰值、变化和离散度等统计量，按此前可见样本的秩做变换，先剔除常规预测与季节能解释的成分，再学习有界的对数赔率变化。各比较只用截止前已发行的数据。
+
+9B 在最早一段看 22 个有序的类别对。以原先两类的相对赔率为匹配条件，概括每种历史观测在两种结果之间的区别。首次 88 条检索词，真实和置乱对照命中相同发布者及标题的有 20/22。另有 116 项单调读数提案，66 项通过语法及标量检查，44 项放弃，5 项格式错误，1 项返回向量。通过语法也可能因为在过去无变化、缺值或方向相反而无效。对每个来源分别比较直接读数、语义读数和对照项的真实得失。主组固定用去除可预测成分的全报告读数。日经和死亡率在后段拟合的基础分类预检未过，仅保留作负对照。
+
+再次查询时，9B 看到之前提问、实际命中身份和各项读数收益，可以更换选题、改词或放弃。共 14 个有资格的类别对，四组共 56 个请求，54 条独立提示，真实收益改变了 3 个首选结果。真实收益和错配收益仍有 13/14 个首选相同。美股六个改写都要求 SPXUSD，却匹配了 UDXUSD，两者不是同一个标的。命中错误被保留在结果里，本轮这一个来源未达到发出查询的条件。不能把标题相似理解为已经找到所需证据。
+
+| 1,067 条训练期校准样本 | 宏 F1 (%) | 查询数 |
+| --- | ---: | ---: |
+| 固定常规或遮蔽所有测量值 | 75.8116 | 0 或 158 |
+| 统计自动 | 75.6312 | 448 |
+| 同时点统计自动 | 75.1541 | 158 |
+| 同时点问题加摘要 | 75.6335 | 158 |
+| 改写前 | 75.3969 | 270 |
+| 改写后 | 75.4181 | 158 |
+| 打乱收益 | 75.4181 | 158 |
+| 忽略搜索收益门槛 | 75.6371 | 450 |
+| 同时忽略搜索和保留门槛 | 75.3430 | 450 |
+
+158 次请求中纽约 67、休斯敦 91，各缺失一次。实际 156 次都采用读数，去掉保留权没有改变输出。真实收益和打乱收益组的请求、概率和类别逐项相同。改写后相对常规 −0.393 个百分点 [−0.884, 0.074]，改对 9、改错 14，精确 McNemar p=0.405。相对同时点问题加摘要 −0.215 [−0.615, 0.188]，相对同时点统计自动 +0.264 [−0.394, 0.915]。全为块长 8 的描述性校准区间。不能证明检索词收益，不能据此打开历史尾段。
