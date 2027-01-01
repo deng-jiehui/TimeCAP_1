@@ -1616,3 +1616,36 @@ CUDA_VISIBLE_DEVICES=3 bash run.sh value_counterwords.py language --physical=1
 bash run.sh value_twosided.py fit cal
 bash run.sh value_teachviews.py
 ```
+
+### 反向问题不能当作天然的反例
+
+312 个提示位置提出 209 次选题、103 次停止。相同输入共用输出。改写阶段 134 条不同输入中 127 条格式有效、7 条失败。题目含义可能重复。例如同日询问美联储与央行的利率决定，并不能构成两个相反事实。只收录来自较早结算反馈的收益。重复使用的校准期结果如下。
+
+|校准组|等权宏 F1 (%)|相对强自动，百分点|
+|---|---:|---:|
+|强自动|77.242|0.000|
+|上一轮单主题自主追加|77.692|+0.449|
+|双向选题只用题名|77.434|+0.192|
+|双向选题和择词|76.889|−0.354|
+|双向选题仅给频繁词|77.155|−0.088|
+|双向选题用错位反馈|77.157|−0.085|
+|直接统计选词后条件选择|76.666|−0.576|
+|双向方案保持原动作，仅拒绝旧结果|77.046|−0.196|
+|训练反馈也要求新发布|77.242|0.000|
+
+原双向方案的 352 次询问中 44 次未命中、67 次拿到未用、241 次改变概率。标普 134 次返回只有 31 个不同版本。金融两项 191 次返回沿用了前一截止前的材料，156 次引起概率改变，多数票合计改对和改错各 3 次。这里的新发布指自上一个更早的预测时钟起首次可见。训练也只允许新材料后，询问降到 56 次，实际调整 29 次，预测分类与强自动相同。主方案保留之前的单主题搜索。不能把减少搜索的收益当作分类增益。
+
+```bash
+bash run.sh value_wordbids.py cal
+bash run.sh value_adjacent.py wordbids agent routine strict common shifted literal conditional_count lexical_title delay
+bash run.sh value_neweditions.py
+bash run.sh value_freshbids.py cal
+bash run.sh value_adjacent.py freshbids fresh_agent strict filter_agent old_agent fresh_conditional_count fresh_pooled_free
+bash run.sh value_firmness.py
+```
+
+### 检查证据是否有可能扭转原预测
+
+基于所有可控对数几率增量的矩形范围，固定当前决策截距和斜率。以各类概率的未归一化质量为变量，目标类得分不低于其余类可写成线性不等式。给目标类最大质量，再逐个求其他类质量的上限和总量约束是否可同时满足。平分算可能。测试包含与独立线性规划求解器的对照。只把所有其他类均压至最低会漏掉部分多分类可行解，该早期开发诊断已弃用。有效表名为 `open_evidence/confidence/pressure_polytope.csv`。
+
+六项通过预检的任务中，较晚拟合段共有 1,062 个时点，三个种子共 778 次分类错误。每个类别的对数增量限于 ±ln(2) 时，至少 438 次无论材料为何都不能改对。相同限制下，在校准期的单主题自主方案上，535 次错误中至少 305 次无法再修正。此处的次数包含三个种子对同一目标的判断，不当作独立样本，不意味着其余错误可以被学会。
