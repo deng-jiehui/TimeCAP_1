@@ -2517,3 +2517,39 @@ bash run.sh value_cashreceipt.py
 - 原检索有“标普盘中波动”被词频算法分配到 VXX 的情况。以[第三方标普指数分钟档固定版本](https://huggingface.co/datasets/thillsss/SPX-MES-VIX-data/tree/7a6df54b09f48496f5c3905927a12d255131bf42)补齐对应标的的盘中变化。只保存本地副本，按发布目录检验大小和内容摘要。断点续传只请求缺失的块。未使用回溯调整的期货连续合约。这个档案不提供成交量，不能回答量价问题。它不能证明当时网络发布的精确时间。
 - 不使用任何预测标签校时。用 [FRED 的 SP500 日收盘参考](https://fred.stlouisfed.org/series/SP500) 仅核对 2019 年 252 个收盘价。251 个误差小于 0.1 个基点。用另一档案 SPY 仅核对当年日内钟，在冬令和夏令分别比较同时、提前和延后 1、5、60 分钟的五分钟对数变化。两段均在同时相关最高，分别约 0.9918。按芝加哥时间的分钟开始值，完成后延迟 15 分钟，取截止时点前 20 分钟结束的观察窗口。680 个决策时钟中有 680 个满足最近五分钟有记录，包含 250,699 个可读分钟。每个有对应时钟的任务使用完全相同的目录。
 - 对方向、振幅、波动、区间位置分别计算本交易段、60 分钟和 30 分钟的读数。沿用此前每 16 个时点顺序更新的规则。较前段和较后段都能通过历史收益条件的新增问题，两个有对应时钟的任务各为 0/12。日经有五个问题只在后段通过。未据此放松标准。仪表记录位于 `public_markets/index_levels`，没有增加校准段或训练尾段的标签评分。
+
+### 从文章里的陈述学习增量
+
+直接阅读的拟合段有 6,583 个不同位置，合并相同的输入后，原文使用 6,034 个读数，遮蔽用 6,583 个。对有真实误差反馈的全部候选按时点展开，纽约、旧金山、休斯敦分别检索到 644、637、511 次。读者给明确类别 458、332、382 次，遮蔽后支持消失或转向的只有 48、43、102 次。对标普、日经和流感阳性率，分别检索到 304、0、156 次，明确类别均为 0。休斯敦原文的 382 次明确判断中有 362 个指向降雨。直接采用查询方向会将大量风险提示当作发生的证据。以上次数包含交叉问题、重复报道的暴露，并非独立样本。
+
+- 同一批读数额外学习给定原预测后的条件变化。只在较早已结束的窗口内作秩标准化、扣除原概率与原概率平方的影响，再对截断的残余信号用带正则的多项回归作一步更新。不设有利方向。默认遇到证据不足直接保持原预测，使用低置信概率也属于独立的敏感性对照。
+- 对首轮原文重放，需全局有正的概率收益、净改对数非负、至少 12 次非零修正的查询位置共 24 个，含纽约 1 个、旧金山 3 个有真实反馈的查询。旧金山包含同词重复。没有将它们计为独立验证。
+- 另让 9B 先给出一条单篇材料能够核实的中间陈述，再独立生成检索词。任务与原始信息对所有策略相同。先用起步历史按原概率方差选一个焦点，分别试探先行事实与可能误报的条件。平移误差保留相同的初稿和查询记录，控制新增反馈，无反馈组只给任务、目标、档案类型及普通输入。正文读者仅接收陈述、对应发行时间、署名、标题及片段，判断支持、反驳或证据不足。无目标类别、答案、原预测、检索词或分组。重复命中相同文字的输入按哈希共享。
+- 检索对照在相同陈述下替换为原题、历史词、旧搜索词、陈述原句。分别比较让每项学习自己的读数映射，以及只换返回的读数、冻结自主组的历史映射和方向门控。保留无反馈、错位反馈的独立模型对照。原题和历史词的自动检索也可以读同一陈述，因此衡量的是实际检索方式的增量。跨问题的对应提案若选择放弃则不计为付费，另记录成本。
+- 第一轮的三项起点及全部样本不变。下列过程需事先完成对应的原文与遮蔽读取。按实际空闲的 3090 运行，每次启动前核对物理和逻辑映射。获取已有的训练目标只用于拟合和校准，训练尾段不打开。
+
+```bash
+bash run.sh value_proposition.py cases
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_proposition.py ask --physical=0
+bash run.sh value_proposition.py parse
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_proposition.py write --physical=0
+bash run.sh value_proposition.py seal
+for stage in fit cal; do
+  bash run.sh value_factfinder.py "$stage" search
+  for arm in factual placebo; do
+    bash ../event_replay7/ready_gpu.sh 0 2
+    CUDA_VISIBLE_DEVICES=2 bash run.sh value_factfinder.py "$stage" "$arm" read --physical=0
+  done
+done
+for plan in initial address proposition; do
+  bash run.sh value_conditionedvoice.py "$plan"
+  bash run.sh value_facttrade.py "$plan" cal
+done
+bash run.sh value_family.py reported mechanism routine_autonomous,routine,routine_statistical,routine_auto,routine_erase,routine_fixed,routine_use,routine_shuffle,routine_history_same,routine_raw_same,routine_standard_same,routine_placebo_same,routine_blind_same routine_pool,routine,routine_statistical,routine_equal,routine_pool_erase routine_grade_autonomous,routine,routine_grade_statistical strict_autonomous,strict,strict_statistical,strict_auto,strict_erase,strict_fixed,strict_use,strict_shuffle,strict_history_same,strict_raw_same,strict_standard_same,strict_placebo_same,strict_blind_same strict_pool,strict,strict_statistical,strict_equal,strict_pool_erase strict_grade_autonomous,strict,strict_grade_statistical event_autonomous,event,event_statistical,event_auto,event_erase,event_fixed,event_use,event_shuffle,event_history_same,event_raw_same,event_standard_same,event_placebo_same,event_blind_same event_pool,event,event_statistical,event_equal,event_pool_erase event_grade_autonomous,event,event_grade_statistical
+bash run.sh value_family.py reportedaddress mechanism routine_autonomous,routine,routine_statistical,routine_auto,routine_erase,routine_fixed,routine_use,routine_shuffle,routine_misled_same,routine_unpriced_same,routine_catalog_same,routine_unbound_same,routine_indexed_same,routine_question_same,routine_unchanged_same,routine_subjects_same,routine_typed_same,routine_anchor_same,routine_error_same routine_pool,routine,routine_statistical,routine_equal,routine_pool_erase routine_grade_autonomous,routine,routine_grade_statistical strict_autonomous,strict,strict_statistical,strict_auto,strict_erase,strict_fixed,strict_use,strict_shuffle,strict_misled_same,strict_unpriced_same,strict_catalog_same,strict_unbound_same,strict_indexed_same,strict_question_same,strict_unchanged_same,strict_subjects_same,strict_typed_same,strict_anchor_same,strict_error_same strict_pool,strict,strict_statistical,strict_equal,strict_pool_erase strict_grade_autonomous,strict,strict_grade_statistical event_autonomous,event,event_statistical,event_auto,event_erase,event_fixed,event_use,event_shuffle,event_misled_same,event_unpriced_same,event_catalog_same,event_unbound_same,event_indexed_same,event_question_same,event_unchanged_same,event_subjects_same,event_typed_same,event_anchor_same,event_error_same event_pool,event,event_statistical,event_equal,event_pool_erase event_grade_autonomous,event,event_grade_statistical
+bash run.sh value_family.py reportedfact mechanism routine_autonomous,routine,routine_statistical,routine_auto,routine_fixed,routine_use,routine_shuffle,routine_history_same,routine_raw_same,routine_earlier_same,routine_literal_same,routine_placebo_same,routine_blind_same,routine_literal_retarget,routine_raw_retarget,routine_history_retarget routine_pool,routine,routine_statistical,routine_equal routine_grade_autonomous,routine,routine_grade_statistical strict_autonomous,strict,strict_statistical,strict_auto,strict_fixed,strict_use,strict_shuffle,strict_history_same,strict_raw_same,strict_earlier_same,strict_literal_same,strict_placebo_same,strict_blind_same,strict_literal_retarget,strict_raw_retarget,strict_history_retarget strict_pool,strict,strict_statistical,strict_equal strict_grade_autonomous,strict,strict_grade_statistical event_autonomous,event,event_statistical,event_auto,event_fixed,event_use,event_shuffle,event_history_same,event_raw_same,event_earlier_same,event_literal_same,event_placebo_same,event_blind_same,event_literal_retarget,event_raw_retarget,event_history_retarget event_pool,event,event_statistical,event_equal event_grade_autonomous,event,event_grade_statistical
+```
+
+来源反馈用“来源 | 检索词”这一行格式。底层的通用自由词解码器只认识没有竖线的纯词串，不能使用其计数作为解析率。冻结的专用解析器按一条竖线、目录授权和有效词认定，四组依次为 27、27、26、21 条可执行，分母均为 30。实际反馈有 13 种去重后的来源与词组合，12 条带年份或星期。它们是检索词，不能另行移动查询时钟。曾生成 CDC 而目录按 flu 收录的 3 项不作替换，原样保留失败。未将旧日期或代称不一致解释成新证据。
