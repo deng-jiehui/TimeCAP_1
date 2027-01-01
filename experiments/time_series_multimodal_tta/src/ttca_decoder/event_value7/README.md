@@ -2664,3 +2664,36 @@ bash run.sh value_family.py knowncheck readings a_open_issued,strict,a_open_virt
 | 重新学习未预见部分，再加回预计部分 | 77.978 | 77.406 | 77.819 | 77.412 |
 
 未追加搜索的两组在对齐交付量前后完全相同。第一轮按实际返回，自主新增的 165 次中 27 次未返回，43 次有返回未修改，95 次改概率。对不追加、按预计读数重新学习的自主对照为 +0.574 个百分点，块长 8 同时区间 [−0.166, 1.451]，多数票 10 对 3 错，精确 p 为 0.092。等量且只用未预见部分重新学习后，自主对自动 +0.450 [−0.145, 1.291]，5 对 1 错，p 为 0.219。这些差值针对具体的常规信息估计器，并不能证明对任意估计器都存在独立新事实。重训未超过原先的 77.981%。输出对应 `diagnosis/knownpart` 和 `diagnosis/contrast/knowncheck/readings`。没有修改先前预测。
+
+### 用未搜索的历史反事实训练是否值得发起请求
+
+```bash
+bash run.sh value_extraorder.py cal
+bash run.sh value_extraaccount.py cal
+bash run.sh value_family.py extraaccount services both,routine,strict,deployed,initial,statistical,automatic,both_override,constant,old,shifted,paired,refit,subject,term,literal automatic,strict,no_stop_auto,automatic_override program_panel_both,program_panel_subject,program_panel_term,program_panel_automatic program_panel_subject,program_panel_automatic program_panel_term,program_panel_automatic program_direct_both,program_direct_automatic program_origin_both,program_origin_initial program_reword_both,program_reword_literal program_credits_both,program_credits_old,program_credits_shifted auto_panel_both,auto_panel_subject,auto_panel_term,auto_panel_automatic auto_panel_subject,auto_panel_automatic auto_panel_term,auto_panel_automatic auto_direct_both,auto_direct_automatic auto_origin_both,auto_origin_initial auto_reword_both,auto_reword_literal auto_credits_both,auto_credits_old,auto_credits_shifted
+bash run.sh value_extraeffects.py
+```
+
+先在已经结算的前向记录里，对同一问题、同一批日期分别估计付费搜索相对保留原判、相对用常规字段模拟回答的概率收益和类别净收益。两项同时有正价值才能出价。先按历史日期求和，严禁事后逐日挑获胜动作。两种比较取较小值，再按原来的局部与全局一致性规则决定要不要搜。9B 初次选题和按历史误差线索修订的选题均可竞价。冻结 `orders.json` 后才给已指派的动作交付对应记录。材料读取沿用原先的规则。每个策略均给全部 1,067 个时点生成结果。在 42 个没有候选动作的负对照时点，强制搜索也不产生请求。
+
+| 共同前置后再做一次决定 | 追加数 | 未返回 | 返回后保留 | 改概率 | 七项宏 F1 % | AUROC % |
+|---|---:|---:|---:|---:|---:|---:|
+| 已有自主 | 165 | 27 | 43 | 95 | 77.981 | 86.405 |
+| 同一题库，原有出价 | 186 | 30 | 50 | 106 | 77.968 | 86.398 |
+| 新出价，自主 | 196 | 49 | 51 | 96 | 77.629 | 86.328 |
+| 新出价，自动 | 235 | 93 | 22 | 120 | 76.103 | 86.077 |
+| 新出价，有候选就查 | 1,025 | 302 | 274 | 449 | 77.643 | 86.356 |
+| 新出价，自主但不拒绝有效读数 | 196 | 49 | 0 | 147 | 77.614 | 86.359 |
+
+新出价的自主组 77.629% ± 0.662%，相对本轮自由自动 +1.526 个百分点，校正区间 [0.070, 3.370]。对旧强自动仅 +0.387 [−0.421, 1.390]，对已有自主 −0.352 [−0.855, 0.071]。自动组在此次改动下也有明显退化，不能作为唯一对照。旧方法继续保留。
+
+双方直接匹配时要求同日、同服务和同交付量。采用自主日期，双方各读 32 篇和 1,414 条讨论及 189 个行情记录，宏 F1 为 77.384% 和 76.677%，差 +0.707 [−0.585, 2.448]，改对 11、改错 3，精确 p 为 0.057。采用自动日期，各读 59 篇和 1,154 条讨论，宏 F1 为 76.989% 和 76.074%，差 +0.916 [−0.603, 2.767]，改对 12、改错 4，p 为 0.077。三种子差值均为正。仅在另一组加入错位历史反馈的三方预算对照中有五个时点的整段行情统计量长度不同。该对照对每一方都不给这份不可截短的统计量，日期和费用保留，原始交付组不变。
+
+按四组共同收到的最小数量重新匹配，使用机械主题或 9B 主题，分别配合统计相关词或可选择 9B 改写。下表是各组宏 F1 百分数和平均两种替换顺序得到的差值。改写为候选，不强制每次执行。按每个时钟同步抽样，校正范围是本分解的 12 个分量。
+
+| 谁选日期 | 机械主题与相关词 | 机械主题与改写 | 9B 主题与相关词 | 9B 主题与改写 | 主题贡献及区间 | 改写贡献及区间 |
+|---|---:|---:|---:|---:|---:|---:|
+| 自主 | 76.693 | 76.747 | 76.881 | 77.121 | +0.281 [−0.571, 1.476] | +0.147 [−0.360, 0.729] |
+| 自动 | 76.106 | 76.677 | 76.542 | 76.989 | +0.374 [−0.442, 1.462] | +0.509 [−0.262, 1.345] |
+
+对照改为用原题直搜，两套时点下的改写差值分别为 0、−0.102。与只准使用初版 9B 选题相比，允许修订题目参加竞价，两套时点等量后的宏 F1 差值均为 0。新选题与修订旧题是两种干预，不能将正的主题差值归因于自进化。结果和请求量在 `diagnosis/knownpart/extraorder/cal`，主比较在 `diagnosis/contrast/extraaccount/services`。
