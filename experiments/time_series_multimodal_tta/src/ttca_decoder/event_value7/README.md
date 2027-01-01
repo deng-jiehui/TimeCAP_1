@@ -2370,3 +2370,39 @@ bash run.sh value_family.py renewseq charge event_repair,event,strict,routine,ev
 ```
 
 第二次机会显示早先的题目、无法执行或历史收益不稳定的原因，以及两段均有历史支持的记录名称。真实反馈、移位反馈、去掉显示的收益和去掉旧问题可相互对比。无分数组仍有经过历史筛选的目录。选择缺少完整字段时不能用相近单词顶替，保留未识别记录。当前先验概率最高的两个类别决定进入哪个冲突情境。三种配对对照依次在相同日期选择任意合格记录、相同服务类型和相同来源产品。费用按单个索引查询定义，原始返回条数另计。该组检验能否在已学会的目录内纠错，不能单独验证开放网络自由改写的价值。
+
+首次短名解析的 238 条去重回答中，233 条带完整字段说明，5 条放弃。原解析全部未识别为可执行请求，原始结果保存在 `renewseq`。下列操作只重新校验完整索引行。完整描述须与说明一致，附加的分数必须在同一提示中逐字出现。无法满足的行保持未识别，不截取相似词回填。
+
+```bash
+bash run.sh value_fullreply.py orders cal
+bash run.sh value_fullreply.py pay cal
+bash run.sh value_family.py fullreply charge event_repair,event,strict,routine,event_blank,event_misprice,event_fresh,event_pooled,event_wrong_pair,event_charge,event_catalogue,event_machine,event_same_dates,event_same_service,event_same_item,event_stop_removed,event_unrevised,event_abbreviated,event_hidden,event_outdated,event_forced,event_slow strict_repair,strict,routine,strict_machine,strict_same_dates,strict_same_service,strict_same_item,strict_blank,strict_misprice,strict_fresh
+bash run.sh value_reasons.py
+```
+
+| 七项训练期校准 | 额外查询 | 未返回 | 返回后不改 | 修改概率 | 宏 F1 (%) |
+|---|---:|---:|---:|---:|---:|
+| 已有事件方案 | 0 | 0 | 0 | 0 | 77.981 |
+| 全库自动追加 | 297 | 5 | 191 | 101 | 76.794 |
+| 自动追加，匹配请求日期 | 246 | 5 | 148 | 93 | 76.720 |
+| 进一步匹配服务类型 | 246 | 4 | 147 | 95 | 76.876 |
+| 进一步匹配具体产品 | 246 | 4 | 145 | 97 | 77.454 |
+| 重新选题，隐藏收益数值 | 165 | 3 | 62 | 100 | 77.486 |
+| 重新选题，打乱显示收益 | 179 | 2 | 78 | 99 | 77.297 |
+| 重新选题，不告诉旧问题 | 255 | 4 | 147 | 104 | 77.216 |
+| 重新选题，真实反馈 | 246 | 4 | 138 | 104 | 77.438 |
+| 真实反馈，放弃读后判断 | 246 | 4 | 13 | 229 | 77.500 |
+
+- 真实反馈组 60 个情境均成功指定字段，其他三组有一次不明字段和五次主动放弃。按时点决策仍有不搜及查后保留。真实反馈比相同日期的自动组高 0.719 个百分点，块长 8 的同时区间 [−0.182, 1.822]，改对 8、改错 1。相同产品时为 −0.015 [−0.210, 0.128]，各改 1。相对不追加低 0.543 [−1.345, 0.026]，改对 1、改错 8。不应把选题差异宣传为净增益。
+- 多数票在纽约 6 次误将无雨改为有雨。按最高降水预报时段回查，4 次最可能类型为非液态，另 2 次仍为液态。此前已结算的记录中，纽约第二段 74 个至少一个站点最高读数指向其他类型的时点有 8 个实际下雨。各站点集合可能交叠，禁止把这些直接当成互斥事件。数值见 `witness/questions`。这是失败原因诊断，不从 6 个误例校准门限。
+
+### 从同类错误中提出补充问题
+
+```bash
+bash run.sh value_qualification.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_qualification.py ask --physical=0
+bash run.sh value_qualification.py read
+```
+
+候选集继承两段收益共同筛过的产品。提案者只能读最早一段的示例。先找到预测类别相同、真实结局相反、概率分布及首项读数相近的一对历史记录，再让模型从这一发布里提出原读数可能不成立的条件。三个对照分别交换两条记录的附加字段值、拿掉示例、只提一般的相关性问题。每个问题最多三个字段，保留自由文本。这里执行的是查阅同一张资料的字段，不能把附随的自然语言当成一次新的网页检索。
