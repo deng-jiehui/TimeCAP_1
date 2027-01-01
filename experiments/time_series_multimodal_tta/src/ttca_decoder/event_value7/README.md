@@ -793,3 +793,45 @@ bash run.sh value_diagnostic.py interview joint_initial joint_initial routine jo
 对每个来源独立训练同一规格的 128 棵树。按常规上下文与原预测的平方根概率匹配足量结算样本，取有效历史数的平方根向上取整。同一棵树、相同预测时点，把当期正文与这些历史正文分别代入，差异作为有界的对数概率增量。未命中、遮去报告、不搜都精确保留原概率。拟合段预检未通过的日经、死亡率全量保留原预测。五项共 77 个来源与任务组合。没有改变提问词、基础预测、索引参数和种子。
 
 较早历史上满足概率损失和宏 F1 同向改善的组合只有 5 个，含跨领域的休斯敦降雨与标普九日隐含波动率。没有把这样的相关性当成机制证据。把 9B 初始提问按历史收益与语义相似度排序，1,067 条重复校准发出 381 次检索，宏 F1 为 75.7191%，相对固定背景 −0.092 个百分点，95% 配对区间 [−0.362, 0.185]，多数票改对 0、改错 4，精确 McNemar p=0.125。自动问题加摘要、单按历史收益排序、换一条 9B 问法同分。去掉收益排序只用问题为 76.1062%，直接用 9B 初始问题为 75.8271%。单个机构的历史得分对噪声敏感。以上为探索性比较。
+
+## 相对时段、提问反馈和可执行的放弃
+
+```bash
+bash run.sh value_clockaudit.py
+bash run.sh value_arrival.py
+bash run.sh value_askwhen.py build
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_askwhen.py write --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_precursor.py embed --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_precursor.py write --physical=0
+bash run.sh value_precursor.py audit
+bash run.sh value_anticipate.py fit cal
+bash run.sh value_issueplan.py cal
+bash run.sh value_diagnostic.py relative feedback_check feedback_check routine feedback_check_nominal feedback_check_open feedback_check_literal feedback_check_supplement feedback_check_keep bare_check catalogue_check random_check prior prior_windows_conditional history_matched target_matched masked
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_warrant.py embed --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_warrant.py write --physical=0
+bash run.sh value_warrant.py audit
+bash run.sh value_authorize.py cal
+bash run.sh value_diagnostic.py warrant feedback_check feedback_check routine target target_matched history history_matched bare_check catalogue_check random_check ignore feedback_check_windows_nominal feedback_check_shared feedback_check_literal_from_now feedback_check_keep masked
+bash run.sh value_intent.py fit cal
+```
+
+原训练期最早 60% 的天气历史存在两种时钟。对截止与标注日相差一天的旧记录，用已经过去的机场逐时雨码核查标签的对应时段。每个站点只在各候选时段至少覆盖 20 小时的相同日期上计算相关系数。按三个站点等权汇总，纽约在标注日与截止后一天内分别为 0.180 和 0.469，旧金山 0.059 和 0.243，休斯敦 0.203 和 0.428。雨码只用于已经结束的训练日诊断，预测程序不导入这份核查。没有改变原时钟、分类目标或原文有效期。扩展库记录较早一天的预报，作为相邻时段信息。已有 [LAMP 原文档案](https://vlab.noaa.gov/web/mdl/lamp-archived-bulletins) 补足 786 个缺口中的 780 个，增加 2,593 份带出处的时段记录。多个目标可引用同一份记录，不能按目标数当成独立发行次数。
+
+9B 先从常规信息和历史误差提出自由词，后看命中的历史文档结构，给出数值表达式或 STOP。每个类别考虑验证和反驳两种意图，四种反馈共 128 条请求。真实反馈和打乱误差都只用已结算的前段。首次 116 条可检索，12 条含有目录分隔符。旧规则只在表达式组执行 STOP。默认的分段均值读者仍然可能改判。旧版 115 次请求全在日经，错把美元兑日元结果用于查询日经报价，宏 F1 75.2121%，相对固定背景 −0.599 个百分点，改对 0、改错 6。
+
+新版本只把单个原样目录分隔符当作空白，支持一次标量和常数比较。沿用原生成，补未产生的指令，并给自动检索配同模型的拒绝权。分隔符修正后 32 条真实反馈提案有 16 条可执行、16 条主动停止。实际每时点只取领先类别的一条提案，用可改变决策的概率范围过滤，正文最多 1,500 字符。强制读取对照只放开拒绝，保留上述概率过滤。同一时点的自动对照在被分配的时点也付费，仍可放弃采用。
+
+| 1,067 条重复校准 | 等权宏 F1 (%) | 正文请求 |
+|---|---:|---:|
+| 固定背景 | 75.8116 | 0 |
+| 只用预测问题检索 | 74.4210 | 453 |
+| 问题加摘要自动检索 | 74.8432 | 452 |
+| 同时点问题加摘要 | 75.7558 | 322 |
+| 自由提问，不给历史或目录 | 74.9483 | 332 |
+| 只给目录 | 75.2287 | 332 |
+| 打乱反馈 | 75.3125 | 338 |
+| 真实反馈，按标注日 | 75.1113 | 322 |
+| 真实反馈，忽略放弃 | 74.8929 | 575 |
+| 真实反馈，按相对时段 | 75.4482 | 322 |
+
+真实反馈相对标注日 +0.337 [−0.185, 0.985]，相对忽略放弃 +0.555 [−0.226, 1.371]。相对固定背景 −0.363 [−1.065, 0.420]，改对 12、改错 21，精确 McNemar p=0.1628。相对同时点问题加摘要 −0.308 [−0.819, 0.210]。区间按配对时间块 8 计算，仅用于重复校准。不同版本的全文来源、固定背景和时间截止相同，开销须另报缓存、提案、编译以及正文次数。最后一条命令提取已保存的 9B 提问末词和候选答案状态，未重做推理。
