@@ -780,3 +780,16 @@ bash run.sh value_diagnostic.py revelation earlier earlier routine expected stat
 正式检索模型另拟合 192 棵树，排除事后整理表和额外常规字段。未知来源按较早训练样本的子节点质量积分，打开一个来源后只走该来源读数对应的分支，保持其他来源隐藏。用隐藏读数时的分支分歧、决策效用增量和较早窗口的预测损失、分类变化计算检索价值。该近似不保证是给定当前已知特征的真实条件分布。有效性预检未通过的额外预测器（日经、死亡率）保留原预测，仍计入总分。
 
 9B 收到 102 个不同的提示，直接停止 0 次。历史反馈组在校准段发出 290 请求，289 有结果。宏 F1 为 76.0464%，相对固定背景 75.8116% 的差为 +0.235 个百分点，时间块 8 的 95% 配对区间 [−0.013, 0.540]，多数票改对 2、改错 1，精确 McNemar p=1。同预算自动、仅题目、打乱提示等产生相同的请求和逐例概率。没有观察到智能体提问的独立收益。所有结果只用于训练期开发诊断。
+
+## 用相似历史作替换
+
+```bash
+bash run.sh value_analogs.py fit cal
+bash run.sh value_analogcheck.py cal
+bash run.sh value_interview.py cal
+bash run.sh value_diagnostic.py interview joint_initial joint_initial routine joint_history joint_values joint_different nearest_initial probability_target probability_initial center_initial power_initial scale_initial any_initial any_target masked all
+```
+
+对每个来源独立训练同一规格的 128 棵树。按常规上下文与原预测的平方根概率匹配足量结算样本，取有效历史数的平方根向上取整。同一棵树、相同预测时点，把当期正文与这些历史正文分别代入，差异作为有界的对数概率增量。未命中、遮去报告、不搜都精确保留原概率。拟合段预检未通过的日经、死亡率全量保留原预测。五项共 77 个来源与任务组合。没有改变提问词、基础预测、索引参数和种子。
+
+较早历史上满足概率损失和宏 F1 同向改善的组合只有 5 个，含跨领域的休斯敦降雨与标普九日隐含波动率。没有把这样的相关性当成机制证据。把 9B 初始提问按历史收益与语义相似度排序，1,067 条重复校准发出 381 次检索，宏 F1 为 75.7191%，相对固定背景 −0.092 个百分点，95% 配对区间 [−0.362, 0.185]，多数票改对 0、改错 4，精确 McNemar p=0.125。自动问题加摘要、单按历史收益排序、换一条 9B 问法同分。去掉收益排序只用问题为 76.1062%，直接用 9B 初始问题为 75.8271%。单个机构的历史得分对噪声敏感。以上为探索性比较。
