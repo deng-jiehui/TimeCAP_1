@@ -1381,3 +1381,25 @@ bash run.sh value_diagnostic.py portions agent agent routine calendar global bli
 调用按付费视图计。主组和同费用、同发布视图两组均有 837 个底层费用单位，另记录三个方案涉及的各 187 篇文章次。单位按既有接口计，不能从单位数推出处理时间或阅读长度完全相同。屏蔽组保持发起、收费和可用性，清零整个测量增量，不是看标题或时间后进行自由预测。反馈和搜索词的差值包含触发频率差异，无法单独证明选题或写词带来独立增益。
 
 复核旧对照后，按原目标窗口实现的自动选词 `stipulate/global_strict` 为 77.2424%，高于前文的常用 `global` 77.0758%。后续保留严格版本作为更强对照。旧 `rebuttal/past` 替换实验有 77.2602%，属于机制检查。两者均为历史训练期探索分数。此次分组更新未超过固定常规，无法达到上述标准。
+
+## 读原文的对照与可恢复推理
+
+将每个历史时点可见的原始发布与当时可重建的数据表放在同一索引。第一轮根据开放提问、直接证据、易混淆事件、先行事件生成短语，另有固定问题和问题加常规摘要。发布目录只能在所用时间段过去后展示给提问者，之前统一用未展示目录的版本。搜索时根据用户目标时点过滤，查询可以在全文中定位，送入模型的一次阅读最多 1,500 字符。结构化视图的底层记录费用单独保存。
+
+9B 只看到原目标定义、截止时刻、发布信息和片段，不显示检索者或查询。每个目标类别均可返回强证据、弱证据，也可返回相似但无法分辨或无关。另保留标题、发布机构和时间，移去正文后做独立阅读。使用同一冻结模型对选项的单词元分数，三训练种子共用，生成无额外随机性。无关组没有单独改写任务的预测逻辑。以输入散列复用全部重复请求，按小批提交到本地 SQLite，任务级结果另行验证。
+
+```bash
+bash run.sh value_byline.py
+bash run.sh value_scout.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_scout.py ask --physical=0
+bash run.sh value_finder.py early fit cal
+bash run.sh value_bench.py early body header --inspect
+bash run.sh value_stagecopy.py scan
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_bench.py early body header --physical=0
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_stagecopy.py fit body header --physical=1
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_stagecopy.py cal body header --physical=1
+```
+
+`value_stagecopy` 在验证各段、各组的提示散列完全不重叠后才使用各自的缓存。先启动 early 的共享缓存或先完成该段。不得同时在两份不同缓存生成同一阶段。各阶段正文和遮蔽正文的请求数依次为 5,177/5,087、3,763/3,644、3,835/3,713。前期生成的 28 个主题与措辞组合有一条格式无效。可干预的 1,025 个校准时点中，有 695 个时点的三种目录提问取得完全相同的内容。另 42 条按约定保留负对照。这里是取证覆盖，尚不能从查询数量推断预测效用。
+
+相关研究中，[TimeClaw](https://arxiv.org/abs/2606.05404) 使用历史经验构造可复用的分析流程，[CastWorld](https://arxiv.org/abs/2611.15262) 记录预测版本和工具使用，[Do Your Own Research](https://arxiv.org/abs/2610.01955) 用 Brier 回报训练搜索。因此，单独提出智能体有搜索能力、可以积累经验或按预测损失调整策略都不足以构成本项目的独特贡献。这里要求在相同发布版本、预算和估计器下分开证明获取事实及使用事实对误差的影响。
