@@ -323,3 +323,21 @@ bash run.sh value_mapfit.py
 bash run.sh value_imprint.py
 for group in daily deferred comparison; do bash run.sh value_footprint.py "$group"; done
 ```
+
+### 版次核验与两种调整方向
+
+经济公告从 [美国商务部公告目录](https://fraser.stlouisfed.org/title/united-states-department-commerce-news-6148?browse=2020s) 与 [BEA](https://www.bea.gov/) 原始版本核对。只在首个来源缺失或版本太晚时再查发布方。核对印刷日期、解禁时刻、时区、版本元数据。发布方直存版还要求期号、星期与服务器修改时刻。取所有适用时刻的最晚值并加一小时。超过两周或时间含糊就排除。公告中的下一次发布预约只是当时已公布的计划。原文和排除表留在本机，网页重托管可能影响覆盖率。
+
+新索引保留原有资料并加入完整公告、区域定量降水预报、两次雷达扫描计算的位移。位移属于观测外推。缺任一所需字段时整条位移记录不进入索引。每个查询只返回一个段落，读入的定量信息必须能从同一段落恢复，禁止读隐藏的高精度值。索引和网络抓取不访问结果标签。
+
+`value_objection.py` 只在搜索前确定的最有竞争力的两个类别之间移动概率，保持两者的概率总和，赔率倍数在 1/3 至 3 之间。对比正文判断、相对标题的增量、两次顺序一致、明确保留以及反向对照。未请求、空结果、无变化与第三类别保持原值。拟合与校准诊断使用同一指标，不能据校准筛选表宣称独立提升。
+
+```bash
+bash run.sh test_objection.py
+bash run.sh value_economy.py
+bash run.sh value_publisher.py
+bash run.sh value_register.py build
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_register.py embed --physical=0
+for phase in fit cal; do bash run.sh value_objection.py "$phase"; done
+```
