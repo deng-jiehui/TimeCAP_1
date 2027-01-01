@@ -455,3 +455,19 @@ bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_textpool.py embed --physical=0
 bash run.sh value_textpool.py search
 ```
+
+### 包含非结构化新闻的阅读对照
+
+同一问题的全部检索仍用原 0.6B 向量和词法打分。题目相同、时间和文库完全相同的旧检索可复用。仅打开排名第一的一段。外部查询只负责形成训练候选，不按当前隐藏的文章选择查询。每个时点重复出现的文章只在计数时去重，未搜、无命中和没有足够历史支持的时点都保留在评价中。
+
+```bash
+bash run.sh value_lens.py fit cal
+bash run.sh value_shared.py fit cal
+bash run.sh value_news.py cal press
+bash run.sh value_news.py cal news
+bash run.sh test_semantics.py
+```
+
+- press 对所有措辞复用同一发布者的归一化岭回归。每个已结算决策最多给同一发布者贡献一条训练事实。相同可见内容和时点的输出必须相同。news 给同一查询的历史单独拟合读者，因此混合了措辞和读者差异。两者分别存档，不能相互替代。
+- 只读标题保留标题、发布者、时钟、距发布时间的间隔和原常规预测。索引仍按原文进行搜索，因而这项干预只隔离收到文章后的正文阅读价值。blind 组连选题与采纳策略一起重新估计。same_title 复用查询并重新决定是否采纳。blank 沿用正文决定的采纳量，是事后拆解。
+- 以自动检索所有可用的题目、标题、常见词和历史共现词为强基线。它与自主提问具有相同的历史训练和不搜、保留权限。clock_auto 复用自主组实际发出搜索的时间，分别在全部决策上比较。生成器返回 STOP、未命中或无从估计的机会均不得从样本中删去。
