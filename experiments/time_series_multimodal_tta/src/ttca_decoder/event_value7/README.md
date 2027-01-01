@@ -3042,3 +3042,44 @@ bash run.sh value_pressfactor.py inference
 | 反馈后选题 | 77.135 | 77.065 |
 
 二次选题平均 −0.134 个百分点，关键词改写 −0.065，交互 −0.010，两项合计 −0.199。分解家族的校正区间分别为 [−0.436, +0.057]、[−0.685, +0.382]、[−0.463, +0.456]、[−0.885, +0.272]。最终预约的三个问题在真实、隐藏和反转三种二次反馈下给出逐字相同的查询，改写词也相同，没换掉任何文章。此处的零差异源自选择动作不变。不能把第一轮和第二轮的差值归因于正确使用了回报信号。机器可核验输出在 `trials/pressreader`、`diagnosis/contrast/pressreader/mechanism` 以及 `testimony/semantic/newissues/headlines/within/feedback/learn/reports`。全部属于已被多次查看的训练期探索。
+
+### 同一预报区间的版本差异
+
+前面的同日选文在同一发布方只保留最新版。这里恢复已被取代的版次作为历史比较对象。区域公告和机场预报仍须有已准入的当前版本，最早只向前看 36 小时。要求相同的发布者、类别、地域，旧版的发布时刻、可用时刻均早于新版。按两份文件声明的有效时间分割，只比较重叠部分，去除重复时段。没有完整区间的记录不做区间预测。周期公告另按相邻版本保存，用于文本诊断，不能自动解释成同一个目标的修订。
+
+```bash
+for phase in early fit
+do
+  bash run.sh value_changebank.py "$phase"
+done
+bash run.sh value_changeprobe.py
+for phase in early fit
+do
+  bash run.sh value_spanreader.py "$phase" plan
+done
+```
+
+两个阶段恢复的对齐文件分别为 1,682、2,232 对，包含 3,418、6,233 个共同区间。1,047、1,466 对有不同文字。新增和删除的文字以连续 5 词是否出现为依据，两侧各保留 4 词上下文。不同文字不必然对应事实改变。拟合前只用较早阶段确定词表。每 16 个时点按已结算历史拟合共同概率残差，另检验文档大小和发行时间，不把无变化当负向证据。
+
+| 预报区间重叠的区域公告，拟合段各 234 个时点 | 旧版宏 F1 差 | 新版宏 F1 差 | 仅新增文字 | 仅删除文字 | 仅时间 |
+|---|---:|---:|---:|---:|---:|
+| 纽约 | −0.049 | +0.226 | +1.701 | −1.101 | −0.397 |
+| 旧金山 | −3.713 | −1.978 | −2.606 | −1.800 | −1.391 |
+| 休斯敦 | −1.989 | −2.040 | −3.501 | −4.466 | −0.052 |
+
+单位为相对固定常规背景的百分点。共检查 120 个任务、公告和表示组合，只有纽约新增部分在两半中都减少了概率损失且宏 F1 不降、全段宏 F1 上升。纽约两半 +0.638、+2.433。筛查不参与独立检验。这一局部信号不足以宣称整体提高。
+
+```bash
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_spanreader.py early read --physical=0
+for phase in early fit
+do
+  bash ../event_replay7/ready_gpu.sh 1 3
+  CUDA_VISIBLE_DEVICES=3 bash run.sh value_spanreader.py "$phase" embed --physical=1
+done
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_spanparallel.py fit read --physical=1
+bash run.sh value_spanparallel.py fit seal
+```
+
+相同时段的两版文字均独立判读，不告知问题来源、历史标签、稿件版本或原始预测。9B 判读只针对实际覆盖的时段，按原数据定义处理细雨，保留不确定选项，各类别轮换位置并还原。后段的判读任务先扣除前段完整提示集合，允许在另一张空闲的 3090 用独立缓存同步进行，待两张卡的结果齐全后统一核对。新提示前后两段分别 13,248、21,192 条，另有 714 条跨段复用。用词和正文向量使用本地 Qwen3-Embedding-0.6B，以完全相同文本为缓存键。当前有明确区间的对齐公告只覆盖三个天气任务。其余任务保留原预测，区域适用性必须单列。
