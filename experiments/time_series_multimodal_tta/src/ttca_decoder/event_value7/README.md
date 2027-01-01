@@ -1009,3 +1009,18 @@ bash run.sh value_diagnostic.py literal agent agent routine forced always open s
 在重复使用的 1,067 条校准记录中，264 组提案有 78 组给词，186 组主动停止。真实反馈组在可筛选任务上没有正收益查询，因此最终发出 0 次，七项等权宏 F1 保持 75.8116%。强制发出请求并保留读后拒绝权为 75.8415%，强制发出且取消拒绝为 74.5938%，按历史误差直接取词为 76.2043%。真实反馈相对上述最后两组分别为 +1.218 个百分点（配对时间块区间 +0.444 至 +2.034）和 −0.393（−1.074 至 +0.199）。零请求的等预算、遮蔽组没有独立证据价值。此处能证明的是拒绝一批有害动作有效，不能据此说自主提问优于自动方法。
 
 按模型之前提出的公司公告与央行主题分开补库。第一批全文对照没有使用新增库。[SEC 8-K 索引](https://huggingface.co/datasets/ZipLime/sec-8k-events) 固定版本及文件摘要，只读可确认接收时刻的 2.02 事项，去掉估计时刻及修正件，延迟一小时，保留 8,655 个机构的 205,715 条记录。它是事后恢复的公布时间及频次，绝不把它当作公告正文或实际盈利数字。[美联储公告](https://www.federalreserve.gov/newsevents/pressreleases/2020-press.htm) 和讲话按官方索引单条缓存并记录缺项。新数据只在后续实验中使用。
+
+## 按原预测与备选类别提出具体例外
+
+```bash
+bash run.sh value_exceptional.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_exceptional.py write --physical=0
+bash run.sh value_quarry.py
+bash run.sh value_scoperead.py fit cal
+bash run.sh value_scopetrade.py cal
+bash run.sh value_diagnostic.py scope agent agent routine theory scramble ordinary contrast automatic no_scope no_scope_same force no_veto always same_previous same_heading matched_automatic
+```
+
+使用同一 9B 写出容易混淆的两类事件、时点或持续时间改变、信息修订的搜索词。对每个预测和备选类别，等量提供无提示、历史超额错误词、打乱后的错误词和常用词，保留模型拒绝权。264 个位置中 240 个不同提示，全部给出查询。投递仍由自主策略基于历史搜索收益决定。用早期的原始概率、时点、提前量和季节估计匹配概率，仅对已经命中的段落计算超出预期的份额。可用材料中有明确覆盖预测时段的区域或航空预报时优先检索这部分，其余时点仍可检索一般的及时报道。它是人工定义的检索条件，对照去掉该条件。不能把时段筛选单独归为模型的贡献。
+
+重复校准的七项等权宏 F1 为 76.1122%，相对同一常规预测 75.8116% 高 0.301 个百分点，主块长 8 的区间为 −0.276 至 +0.955。以三种子多数决定计，改对 7 条、改错 11 条。9B 对比打乱反馈高 0.925 个百分点，但相对没有线索仅高 0.348（−0.224 至 +1.005）。同一批 242 次请求改用前一个不同决策时刻的原文为 76.1039%，自动词组库择一为 76.1105%，只用历史误差词为 76.3458%。同一查询仅保留所选文章的标题词为 75.8116%。模型相对同预算自动库择一仅 +0.002（−0.463 至 +0.409）。美股在该臂上贡献主要涨幅，带来检索独立增益的证据仍不足。区间只描述历史校准，不能用于确认筛选后的最佳方法。
