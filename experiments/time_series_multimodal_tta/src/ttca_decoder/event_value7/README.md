@@ -471,3 +471,22 @@ bash run.sh test_semantics.py
 - press 对所有措辞复用同一发布者的归一化岭回归。每个已结算决策最多给同一发布者贡献一条训练事实。相同可见内容和时点的输出必须相同。news 给同一查询的历史单独拟合读者，因此混合了措辞和读者差异。两者分别存档，不能相互替代。
 - 只读标题保留标题、发布者、时钟、距发布时间的间隔和原常规预测。索引仍按原文进行搜索，因而这项干预只隔离收到文章后的正文阅读价值。blind 组连选题与采纳策略一起重新估计。same_title 复用查询并重新决定是否采纳。blank 沿用正文决定的采纳量，是事后拆解。
 - 以自动检索所有可用的题目、标题、常见词和历史共现词为强基线。它与自主提问具有相同的历史训练和不搜、保留权限。clock_auto 复用自主组实际发出搜索的时间，分别在全部决策上比较。生成器返回 STOP、未命中或无从估计的机会均不得从样本中删去。
+
+### 重复性、预测提前量与原始目标
+
+先把历史按决策时钟切成两段。到第二段开始时还未结算的结果被隔离。两段历史都能获益的同一修正量才可使用。提前量和预测窗口长度可用于寻找相似历史。没有可用动作则精确保留。对照包含不查时钟、只用一段、不搜、强制查和打乱反馈。recur 的 field 同一查找上的遮挡只表示看不到数值，并保留已命中的字段类别。只有 word 用实际发布者、时间和标题另训了标题读者。
+
+另在原常规预测器的输入空间上拟合事件增量。监督信号沿用原有连续目标或二分类目标。所有数据只处理当前阶段开始前已结算的部分。对每一训练决策、每种公告类型，把所有独立段落的权重之和归为一，重复段落只留下最早一次。正文层以时序、摘要、固定背景和公告头部为已知量，提取其余特征可解释的位置与离散程度变化。对每一类的累积概率用相同的位置与正尺度变换，零值、未查和拒绝保持原概率。header 在相同已检索到的来源与发布时间支持上仅估计公告头部增量。原文向量仍用于检索，不能解释成标题索引。
+
+```bash
+bash run.sh value_repeatable.py diagnose
+bash run.sh value_repeatable.py cal
+bash run.sh value_diagnostic.py recur word_agent word_agent routine word_auto word_agent_time_auto word_single_agent word_agent_paired word_agent_previous word_blind_agent word_same_title_agent word_no_clock_agent word_agent_always word_agent_all word_shuffle_agent
+bash run.sh value_spine.py fit cal
+bash run.sh value_unite.py early fit cal
+bash run.sh value_surprise.py fit cal
+bash run.sh value_native.py cal
+bash run.sh test_native.py
+```
+
+两个候选池的提问干预含义不同。由早期数字公告构建的主题对应标题、模板、字段、首次提问、另一个提问和标题拼接。新文本主题则依次为标题、常见词、历史残差词、直接提问、收到历史误差反馈和再收到检索失败反馈。跨池统一的 words 列不能单独用来声称某一种提示方式的贡献。
