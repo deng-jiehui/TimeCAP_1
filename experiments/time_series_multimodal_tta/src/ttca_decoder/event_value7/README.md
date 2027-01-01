@@ -2406,3 +2406,36 @@ bash run.sh value_qualification.py read
 ```
 
 候选集继承两段收益共同筛过的产品。提案者只能读最早一段的示例。先找到预测类别相同、真实结局相反、概率分布及首项读数相近的一对历史记录，再让模型从这一发布里提出原读数可能不成立的条件。三个对照分别交换两条记录的附加字段值、拿掉示例、只提一般的相关性问题。每个问题最多三个字段，保留自由文本。这里执行的是查阅同一张资料的字段，不能把附随的自然语言当成一次新的网页检索。
+
+```bash
+bash run.sh value_concurrent.py
+bash run.sh value_conditionalbid.py cal
+bash run.sh value_family.py conditionalbid mechanism event_actual_concurrent_feedback_revise,event,strict,routine,event_actual_original,event_actual_alone,event_control_concurrent_feedback_revise,event_actual_concurrent_shuffled_revise,event_actual_concurrent_zero_revise,event_actual_concurrent_literal_revise,event_actual_concurrent_history_revise,event_actual_concurrent_keyword_revise,event_actual_concurrent_all_revise,event_actual_offtime_feedback_revise event_actual_concurrent_feedback_veto,event,strict,routine,event_actual_original,event_actual_alone,event_control_concurrent_feedback_veto,event_actual_concurrent_shuffled_veto,event_actual_concurrent_zero_veto,event_actual_concurrent_literal_veto,event_actual_concurrent_history_veto,event_actual_concurrent_keyword_veto,event_actual_concurrent_all_veto,event_actual_offtime_feedback_veto event_actual_concurrent_feedback_must_verify,event,strict,routine,event_actual_original,event_actual_alone,event_control_concurrent_feedback_must_verify,event_actual_concurrent_shuffled_must_verify,event_actual_concurrent_zero_must_verify,event_actual_concurrent_literal_must_verify,event_actual_concurrent_history_must_verify,event_actual_concurrent_keyword_must_verify,event_actual_concurrent_all_must_verify,event_actual_offtime_feedback_must_verify event_actual_concurrent_feedback_joint,event,strict,routine,event_actual_original,event_actual_alone,event_control_concurrent_feedback_joint,event_actual_concurrent_shuffled_joint,event_actual_concurrent_zero_joint,event_actual_concurrent_literal_joint,event_actual_concurrent_history_joint,event_actual_concurrent_keyword_joint,event_actual_concurrent_all_joint,event_actual_offtime_feedback_joint
+bash run.sh value_falsealarm.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_falsealarm.py ask --physical=0
+bash run.sh value_falsealarm.py bind
+bash run.sh value_secondopinion.py
+bash run.sh value_recheckbid.py cal
+bash run.sh value_family.py recheckbid prior event_actual_damage_revise,event,strict,routine,event_actual_original,event_actual_alone,event_control_damage_revise,event_actual_reverse_revise,event_actual_prior_revise,event_actual_before_revise,event_actual_old_revise,event_actual_old_zero_revise,event_actual_identical_width_revise,event_actual_overlap_revise,event_actual_offset_revise event_actual_damage_veto,event,strict,routine,event_actual_original,event_actual_alone,event_control_damage_veto,event_actual_reverse_veto,event_actual_prior_veto,event_actual_before_veto,event_actual_old_veto,event_actual_old_zero_veto,event_actual_identical_width_veto,event_actual_overlap_veto,event_actual_offset_veto event_actual_damage_must_verify,event,strict,routine,event_actual_original,event_actual_alone,event_control_damage_must_verify,event_actual_reverse_must_verify,event_actual_prior_must_verify,event_actual_before_must_verify,event_actual_old_must_verify,event_actual_old_zero_must_verify,event_actual_identical_width_must_verify,event_actual_overlap_must_verify,event_actual_offset_must_verify event_actual_damage_joint,event,strict,routine,event_actual_original,event_actual_alone,event_control_damage_joint,event_actual_reverse_joint,event_actual_prior_joint,event_actual_before_joint,event_actual_old_joint,event_actual_old_zero_joint,event_actual_identical_width_joint,event_actual_overlap_joint,event_actual_offset_joint
+```
+
+- 字典中有 66 个可以查附加字段的候选。首次要求同时写字段名与问句。真实反馈、打乱案例、无案例和一般相关性依次有 23、25、39、10 个同时符合语法的提案。只执行预先出现的字段名，提案中的自然语言与数值不作为当前证据。峰值读数取峰值当时的细项，均值取同一段的均值，变化量取同一首尾，另有全时段均值和相互作用项。所有条件变量都先去掉已经能从原概率和首个读数预测的部分。条件检验由训练第二段每 16 个时点回看已结算结果，要求加入条件后的半平方损失改善且分类净收益不降低。选题继承两段筛选结果，所以这里仅作训练，不能当作独立证明。代价为同一产品的额外字段及计算，读入量并不一定相等。
+- 关联额外交易数据时发现最前一条支持记录没有决策时钟，且所有资料均为空。现检查空记录必须无交易值，非空均要求提前可见。修复前已有 48 份旧档案时间校验与新增交易分支无关，按原代码摘要及文件哈希复用。此前结果不覆盖。
+- 第二次将首案例换成“采用该读数后实际增加损失最多的时点”，再配方向、原分布和结局有可比性的成功时点。仅要求写字段清单。真实反馈通过 65/66 个，打乱 65/66 个，只给原提案 60/66 个，不给提案 63/66 个。给第一次输出另加严格的纯字段清单解析，真实组可执行 46/66 个，无案例 59/66 个。只要含未知字段就整条拒绝。未增加第二次模型推理。125 份完全相同的条件历史继续引用首次结果。
+- 在原 246 个追加请求上，区分“同时满足历史收益后允许再改”“条件矛盾时只撤回该次修改”“两者方向一致才准修改”和“始终加入”。首次真实反馈的宏 F1 依次为 77.444%、77.623%、77.836%、76.561%。与打乱反馈的前三项分类一致。第二次真实反馈依次为 77.438%、77.760%、77.773%、76.888%。要求一致时，打乱 77.820%，等宽自动条件 77.869%。相对原先只读首项多 0.335 个百分点，组内同时区间 [−0.079, 1.078]。相对不追加资料的事件方案少 0.208 [−0.665, 0.146]，多数票改对 0、改错 4。尚无净增益证据。复查 `diagnosis/contrast/conditionalbid/mechanism`、`diagnosis/contrast/recheckbid/prior` 和 `witness/verification`。
+
+### 保留正文位置的检索与遮蔽
+
+```bash
+bash run.sh value_passagebank.py
+bash run.sh value_phraseplanseq.py first
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_phraseplanseq.py ask --physical=0
+bash run.sh value_phraseplanseq.py sign
+bash run.sh value_directquote.py fit cal
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_witnessline.py fit read --physical=0
+```
+
+按归档表示保留 45,749 份材料的精确字符范围，共 1,641,068 个片段。包含已按有效期还原的地方预报和航空预报。索引表示不等同于独立发布数。每次只引用已公开、当时可用的版本，同内容去重。仅用当前可见集合计算词频权重，检索全表按字数归一并按时效衰减。原训练前段中，先对每个时点是否包含一个词做二值统计，再检查该词与条件误差的联系在先后两段是否同向。分数和检索历史只取拟合后段开始前已经结算的样本。提示含案例、历史关键词、原问题与常规信息名称，9B 自主生成词串或放弃。真实、平移误差和无案例共 90 个提示，提出 14、11、15 个查询，保留所有放弃。统计组直接用误差词，另含原题和原题加目标类别及调查目的的对照。所有组共享语料及排名公式。
