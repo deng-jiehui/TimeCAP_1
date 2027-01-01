@@ -715,3 +715,47 @@ bash run.sh value_restate.py cal
 | 自动复查扣除重合部分 | 76.901 | 75.418 | 75.398 | 75.518 |
 
 各列都是 1,067 条训练时点上的重复诊断，禁止把跨列差值归给某个单一机制。是否获得最新材料和能否从中形成校准良好的预测，需要分别报告。[WorldReasoner](https://arxiv.org/abs/2606.11816) 也研究了这一区别。[多模态何时有效](https://arxiv.org/abs/2506.21611) 讨论了外部信息相对于强时序模型的额外信号。仅凭重新标定预测不能证明自主检索有效。
+
+### 缺口提问、发行记录与检索错配
+
+```bash
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_discover.py cal --physical=0
+bash run.sh value_treasury.py
+bash run.sh value_bondlog.py retrospective
+bash run.sh value_bondlog.py issued
+bash run.sh value_announced.py
+bash run.sh value_channels.py
+bash run.sh value_skills.py fit cal
+bash run.sh value_rehearse.py cal learn
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_rehearse.py cal write --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_manual.py cal embed --physical=0
+bash run.sh value_manual.py cal search
+bash run.sh value_permit.py cal
+bash run.sh value_diagnostic.py permit lesson lesson routine automatic automatic_matched target history open catalogue scrambled masked all_queries all_answers legacy_lesson
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_fitcheck.py cal --physical=0
+bash run.sh value_guard.py cal
+bash run.sh value_diagnostic.py guard check_lesson check_lesson routine lesson automatic automatic_match linked_yes linked_p linked_yes_match check_open check_catalogue check_scrambled no_keep masked
+```
+
+9B 根据问题、固定背景及较早的经验提出缺失证据，去重后 102 个提示。适配器由人实现，原始资料仅存在本地。用已有缓存复查时给 value_treasury.py 加 --offline。首次解析历史表需 xlrd 2.0.2。档案包含以下等级。
+
+- [美国财政部拍卖登记](https://fiscaldata.treasury.gov/datasets/treasury-securities-auctions-data/treasury-securities-auctions-data)指定的固定利率名义中长期债 310 场。[公告格式示例](https://www.treasurydirect.gov/instit/annceresult/press/preanre/2021/R_20211109_1.pdf)可核对证券编号和发行结果。286 份通过，21 份创建时间或修改信息未通过，3 份原文链接失效。按创建时间加一小时，实际网络到达时刻未知。
+- [美国历史利率表](https://home.treasury.gov/interest-rates-data-csv-archive/) 1,004 条，[日本利率表](https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/) 976 条和[日本拍卖记录](https://www.mof.go.jp/english/policy/jgbs/auction/past_auction_results/index.html) 265 条单列事后汇编。日本利率按[下一个营业日当地 09 时 30 分发布](https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/qa.htm)再加半小时。另两项按日期零时 UTC 加 48 小时。无法排除历史修订。
+- 从已有原文按[美国气象局行政区与事件分段](https://www.weather.gov/media/vtec/User%20Training%20-%20Hydro%20VTEC%20-%20slides%20and%20notes.pdf)核对 9,190 条初发及更新，保留 479 份正文。只陈述当地曾初次发布及原文覆盖的区间。城市中心所在县或相应预报分区须与该段一致，且公告晚于截止前 24 小时、早于截止、原文有效期覆盖部分预测窗口。全训练期 82 个时点满足这些条件。没有宣称预警在当时仍有效。
+
+本轮是结构化记录的受控检索实验。每次最多开一条来源记录，可派生同一发行系列的历史差值。归档原文、数字和时钟共同保留。该目录比全篇检索窄，记录价格与 1,500 字片段方案不能直接换算。没有检索前查看当前命中或数值。历史相反和同向证据分别学习是否采用。新增来源对所有组可见，去掉新增来源也用相同反馈文本，只限制可查目录。9B 对四种提示给了 86 条不同请求，主动 STOP 为 0，放弃搜索由历史得分或核验规则执行。保留题目与摘要的自动对照。核验只用标题和原查询，三种位置轮换，自动组也可使用同一模型判断相关性。
+
+| 1,067 条重复校准 | 宏 F1 (%) | 实际请求 |
+|---|---:|---:|
+| 固定背景 | 75.8116 | 0 |
+| 历史收益与语义加权自动检索 | 75.4417 | 1,025 |
+| 反馈查询，未核对是否答非所问 | 75.3954 | 708 |
+| 未核对，剔除新增来源 | 75.3954 | 708 |
+| 核对，目录提示 | 75.9103 | 429 |
+| 核对，真实反馈 | 75.9103 | 429 |
+| 核对，打乱反馈 | 75.8704 | 277 |
+| 同时点自动检索 | 75.8413 | 429 |
+| 同时点问题加摘要检索 | 75.9507 | 429 |
+| 遮蔽证据 | 75.8116 | 429 |
+
+核验消除了把美元兑日元当日经期货的错配。核验相对未核验 +0.515 个百分点，块长 8 的描述性区间 [0.082, 1.124]。相对固定背景 +0.099 [−0.108, 0.323]，相对同预算语义自动 +0.069 [−0.165, 0.329]。后两项的多数票改对和改错均为 0。真实反馈与目录提示得分一样。完全遮蔽读数时本方法强制精确回退，不能据此认定从正文提取了独立信息。新增来源和自主问句尚无可靠的净提升。本表未超过早先的强自动方案。实验仍只限训练期，原验证及原测试未重评。
