@@ -3083,3 +3083,18 @@ bash run.sh value_spanparallel.py fit seal
 ```
 
 相同时段的两版文字均独立判读，不告知问题来源、历史标签、稿件版本或原始预测。9B 判读只针对实际覆盖的时段，按原数据定义处理细雨，保留不确定选项，各类别轮换位置并还原。后段的判读任务先扣除前段完整提示集合，允许在另一张空闲的 3090 用独立缓存同步进行，待两张卡的结果齐全后统一核对。新提示前后两段分别 13,248、21,192 条，另有 714 条跨段复用。用词和正文向量使用本地 Qwen3-Embedding-0.6B，以完全相同文本为缓存键。当前有明确区间的对齐公告只覆盖三个天气任务。其余任务保留原预测，区域适用性必须单列。
+
+### 由自主问题扩充可核验的央行操作资料
+
+9B 在两项金融任务的第一轮提到央行利率决定和政策变化。按这些问题人工核对发行方和原始数据。亚特兰大联储[概率跟踪器](https://www.atlantafed.org/research-and-data/data/market-probability-tracker)的[历史工作簿](https://www.atlantafed.org/-/media/Project/Atlanta/FRBA/Documents/research-and-data/data/market-probability-tracker/mpt_histdata.xlsx)在本次下载中最早为 2023 年 3 月 29 日，晚于本轮金融训练历史，完全排除。纽约联储的[公开接口](https://markets.newyorkfed.org/static/docs/markets-api.html)有操作日、截止时刻、最后更新时间及提交和接受量。不同操作的公开规则参考[逆回购](https://www.newyorkfed.org/markets/rrp_faq)、[国债](https://www.newyorkfed.org/markets/treasury-reinvestments-purchases-faq/archive/treasury-reinvestments-purchases-faq-210211)、[机构抵押贷款支持证券](https://www.newyorkfed.org/markets/ambs-treasury-faq-01292021)和[证券借贷](https://www.newyorkfed.org/markets/sec_faq)。它们是公开市场操作，不能直接解释为加息或降息。
+
+```bash
+bash run.sh value_nydesk.py
+bash run.sh value_deskresults.py lock
+bash run.sh value_deskresults.py diagnose
+```
+
+- 2019 年 1 月 1 日至 2022 年 1 月 6 日，分季度获取 52 个原始回复并记录来源和摘要。共 4,740 条，其中 3,730 条符合纳入规则。排除 415 条更新时间不合规的记录、43 条其他形式的抵押证券操作、552 条展期。完整文件只在本地保存。供使用的摘要为结构化字段拼接，保留操作类型、报送量、接受量，不含事后价格、交易对手或后续结算细节。
+- 要求更新时间在操作当天且不早于截止时刻。无时区字段按纽约时间解释，再留一小时。只准使用严格早于预测时刻的记录，同时检验再延迟 24 小时。网站说明操作后发布汇总，仍无法保证当前存档逐字等同当年的首次发布。一小时缓冲是实验假设。
+- 在同一种操作中选可见的最近一条或两条，相同发布时间不强行排序，过期 14 天后退出。比较报送与接受总量的对数、与上次的对数变化、只读时间。只在较早历史有至少 12 份不同发布时才列入训练探针。每 16 个时点只用此前已结算的标签。不同任务共享目录和规则。多个操作的提交量可能和接受量相同，不能计作两份独立信息。
+- 共 60 个训练期诊断组合。日经拟合段 154 个时点，153 份不同的证券借贷摘要。借贷量变化相对常规背景宏 F1 +0.810 个百分点，AUROC +0.295，单独使用时钟 +0.198、−0.002。额外延迟一天后，量的变化 +0.930、+0.854。此处尚未把查询机会交给模型选择，属于资料筛查。没有独立证明自动搜索优于固定资料或 Agent 优于自动搜索。
