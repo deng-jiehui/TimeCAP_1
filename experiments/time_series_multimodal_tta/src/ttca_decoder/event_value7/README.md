@@ -851,3 +851,23 @@ bash run.sh value_diagnostic.py bidder agent agent routine uniform_fixed uniform
 对一个类别，原预测的 F1 记为 f，真实该类个数加新预测为该类个数记为 d。某例对该类分差的贡献等于预测指示变量之差乘以（两倍真实指示减 f），除以 d。分母为零按零计分。按类别等权、样本求和，精确复原全体宏 F1 差。对概率的线性插值另记录半 Brier 收益的一次和二次项。按提问前的 9B 状态与已生成问句的内部表示，从更早已结束的时点估计每次查阅的价值。邻居熵固定为训练样本数对数的一半，再与等权经验平均。局部估计是选择信号，不能解释成新策略真实分差。
 
 在 1,067 条重复校准上，9B 状态加初始问句排序查 126 次，宏 F1 为 75.9737%。相对不查的 75.8116% 是 +0.162 个百分点，区间 [−0.906, 1.380]，改对 10、改错 8。相对同一批时点的历史等权自动对照 76.5283% 是 −0.555 [−1.405, 0.192]。自动自行决定时点查 147 次达 76.6662%。把选中的主题交给 9B 自由撰写问句与按标题查阅的分差为零。后两个对照记录分配次数，空结果、未按意图命中和原样回退都留在分母。这一轮训练更新的是动作收益记忆，未更新 9B 权重。配对区间按时间块 8 计算。没有证据据此宣称自主提问提高了精度。
+
+## 先定义核验条件，再反查事前线索
+
+[特权时间序列信息](https://arxiv.org/abs/2110.14993)讨论过只在训练时能看见的中间观测。[WorldReasoner](https://arxiv.org/abs/2606.11816)使用事后信息训练预测推理。本轮需要验证的差别在于让智能体自己提出可执行的事后核验条件，再从已有误差中反向学习值得在事前查什么，以及何时放弃。不能仅因有事后核验就主张原创性。
+
+```bash
+bash run.sh value_surface.py
+bash run.sh value_teacherlog.py
+bash run.sh value_hypotheses.py build
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_hypotheses.py write --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revise.py repair --physical=0
+bash run.sh value_revise.py verify
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_backseek.py write --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_backseek.py embed --physical=0
+bash run.sh value_backseek.py search
+```
+
+在每个已结束的预测期，用同时满足原目标结束和核验记录可用两个条件的观测训练。取决策后一个预测周期，含义和前文相对时间一致。当前的检索只能看决策前已发布的材料。以[爱荷华州立大学气象站存档](https://mesonet.agron.iastate.edu/request/download.phtml?network=NY_ASOS)补 KNYC 的 905 天、21,653 条整点附近的报告。气象发布延迟是保守假定，回溯存档可能被事后质控，市场报价为代理行情，卫生公告用实际公布的版本。核验缺失不填晴天、价格不变或无病例。它们都不能替代原任务标签。公开材料的地址和内容哈希保存在本地。
+
+智能体先为每个答案写直接核验与例外核验，用受限表达式执行。早期真实反馈、无反馈、打乱反馈共 96 项，64 项可用，25 项格式或字段有误，2 项变化或支撑不足，5 项主动停止。只对失败表达式给一次同源字段纠错机会，去重后 14 个新提示。纠错后 89 项可用，7 项停止。查找前驱材料时区分记录真实关联、打乱关联、只给目录和完全开放等提示。关联是已结束历史内的探索信号。生成及索引复用原确定性模型。训练期核验文档属于额外训练成本，推理期独立计费。
