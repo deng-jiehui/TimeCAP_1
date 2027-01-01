@@ -296,3 +296,30 @@ done
 ```
 
 `value_weeklyclaims.py` 独立核对美国疾控中心周报原句，保留版本和位置，分开记录肺炎与流感、另含新冠的口径和临床实验室单周阳性率。必须命中同一段中的完整句子才能取数。该适配器未加入以上已固定的查询对照。录入条数不代表可使用的预测目标数。
+
+### 当期信息、历史偏移及读取顺序
+
+`value_attribution.py` 在原搜索决定下比较今天的正文、历史均值、前次正文、只给标题和完全遮蔽。另有限定两期都实际获得材料时才启用的成对对照，未配对时仍保留样本。旧读数和均值只使用更早决策已请求过的材料。这组替换首先诊断滞后与读者偏移，不能保证两次原文针对同一有效期。
+
+`value_challenge.py` 提供相同的已知历史、常规信息名称、事前概率和实际返回的一段正文，询问哪一种相对赔率应调整或保留。每个文本原序、反序各判断一次，消除输出位置偏好。两次输出共同构成一个模型的观测，不算独立重复。标题对照保留发布者、标题和可用时间。查询内容与当前收益不进入新阅读器的上下文。
+
+```bash
+for p in cal review; do bash run.sh value_attribution.py "$p"; done
+for p in fit cal review; do
+  for order in normal swap; do
+    bash ../event_replay7/ready_gpu.sh 0 2
+    CUDA_VISIBLE_DEVICES=2 bash run.sh value_challenge.py "$p" "$order" --physical=0
+  done
+done
+```
+
+### 区域预报图
+
+从 [WPC 历史定量降水预报](https://www.wpc.ncep.noaa.gov/archives/qpf/get_qpf_images.php) 读取原始版次。图内的签发时刻加三小时作为可用时间估计。服务器迁移时间不能证明当年可见，公共历史存档也不能逐条重建真实网络到达时刻。核对图上三条日期、星期、月份、版本、有效时段以及图例。使用 [Natural Earth 行政区轮廓](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-1-states-provinces/) 拟合固定投影，留出目标所在区域核验。旧金山周围参考轮廓到图面第 90 百分位距离超过四像素，精细点位核验失败。反向核对图上实线到参考轮廓。统一只取 12、24 像素半径的区域覆盖比例。边界线与标注视为未知。图示预报不等于实况。存档、时钟和空间核验分开保存，后两者未通过不得作为事件。
+
+```bash
+for group in daily deferred comparison; do bash run.sh value_areal.py "$group"; done
+bash run.sh value_mapfit.py
+bash run.sh value_imprint.py
+for group in daily deferred comparison; do bash run.sh value_footprint.py "$group"; done
+```
