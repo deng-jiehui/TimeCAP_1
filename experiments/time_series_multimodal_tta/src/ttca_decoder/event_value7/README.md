@@ -2730,3 +2730,36 @@ bash run.sh value_issuertext.py
 2019 至 2021 年，按自然年公告日计，共收集苹果、微软、亚马逊、Facebook、Alphabet 各 12 份季度业绩稿。只作稀疏事件的来源与时间验证。名单在 [2017 年的一篇市场报道](https://www.investing.com/analysis/tech-stocks-bounce-back%2C-help-wall-st.-indexes-reach-new-highs-200195012) 已共同出现，无法代表指数成分。原网址和内容摘要值见 value_issuerlinks.py。公告版本保存在本地。网络文件若改变，需提供清单对应字节才能复现。此次使用 pypdf 6.12.1 与 Beautiful Soup 4.15.0。网站正文只取新闻稿节点，PDF 提取全部可读页。36 份 PDF 共 431 页，含三个只有空格的尾页，另有 24 份网页。标准化文本合计 1,414,696 个字符。保留公告原表格数字和声明，尚未核实每一个财务数字或原表的结构。对照 [8-K 受理索引](https://huggingface.co/datasets/ZipLime/sec-8k-events) 固定版本，只接受同一公司、印刷日期一致、非估计且未经修订的唯一 2.02 记录。公告的可用时刻取受理后一小时和美东次日零点中的较晚者，严格早于查询截止时刻。现代网站留存的同日历史稿没有同期网页快照证明。按财年选取易错，微软的起止稿为 2019 财年第二季、2022 财年第一季。
 
 60 份公告只对应 39 个自然发布日。按标普已配对的拟合、校准、尾段时钟，最近 24 小时覆盖依次为 23/383、6/148、6/149，最近七天为 60/383、20/148、15/149。时间覆盖不代表内容相关。未把发布数当作盈利超预期，也未计入已完成的消融。原始资料与结局文件均不上传。
+
+### 检查事实陈述中出现的产品或时段
+
+上节的提问和阅读入口在“从文章里的陈述学习增量”。每个非负对照任务提两个问题。带真实误差的初次提议合计 12 条，通过陈述校验并写出可执行词 6 条。另有 2 条写死星期、1 条引用具体年份、1 条带固定百分比、1 条超出字数、1 条在写词时选择放弃。把有格式或适用性问题的拒绝与学会不查分开。
+
+拟合段中，纽约和旧金山各有一条问及 GFS 18Z 的陈述。对自主撰写的词，纽约 234 次命中，84 次给出肯定或否定，只有 1 次的材料出现两个完整标识。旧金山为 213 次、45 次、2 次。这个诊断只允许发布者、标题、实际可见正文中的词作证。提问词和系统附的时间不算。没有字面匹配不证明陈述一定错，别名、转述和格式差异可能漏掉。反过来，两个标识都出现也不能证明内容正确。针对训练期这一现象，预先保留一个限制性同样本对照，要求英文首字母缩写和含数字的代号必须能在材料中逐个找到。无此类标识时规则不干预。此组只作机制核查。
+
+```bash
+bash run.sh value_factscope.py fit
+bash run.sh value_factscope.py cal
+for stage in fit cal; do
+  for arm in factual placebo; do
+    bash ../event_replay7/ready_gpu.sh 1 3
+    CUDA_VISIBLE_DEVICES=3 bash run.sh value_factfinder.py "$stage" "$arm" delete --physical=1
+  done
+done
+bash run.sh value_factedit.py cal
+bash run.sh value_family.py factedit attribution routine_autonomous_offered,routine,routine_auto_offered,routine_statistical_offered,routine_autonomous_removed,routine_autonomous_necessary,routine_autonomous_pinned routine_fixed_offered,routine,routine_fixed_removed,routine_fixed_necessary,routine_fixed_pinned routine_autonomous_even_compose,routine_autonomous_even_raw,routine_autonomous_even_history routine_autonomous_raw_compose,routine_autonomous_raw_raw,routine_autonomous_raw_history routine_fixed_even_compose,routine_fixed_even_raw,routine_fixed_even_history routine_fixed_raw_compose,routine_fixed_raw_raw,routine_fixed_raw_history strict_autonomous_offered,strict,strict_auto_offered,strict_statistical_offered,strict_autonomous_removed,strict_autonomous_necessary,strict_autonomous_pinned strict_fixed_offered,strict,strict_fixed_removed,strict_fixed_necessary,strict_fixed_pinned strict_autonomous_even_compose,strict_autonomous_even_raw,strict_autonomous_even_history strict_autonomous_raw_compose,strict_autonomous_raw_raw,strict_autonomous_raw_history strict_fixed_even_compose,strict_fixed_even_raw,strict_fixed_even_history strict_fixed_raw_compose,strict_fixed_raw_raw,strict_fixed_raw_history event_autonomous_offered,event,event_auto_offered,event_statistical_offered,event_autonomous_removed,event_autonomous_necessary,event_autonomous_pinned event_fixed_offered,event,event_fixed_removed,event_fixed_necessary,event_fixed_pinned event_autonomous_even_compose,event_autonomous_even_raw,event_autonomous_even_history event_autonomous_raw_compose,event_autonomous_raw_raw,event_autonomous_raw_history event_fixed_even_compose,event_fixed_even_raw,event_fixed_even_history event_fixed_raw_compose,event_fixed_raw_raw,event_fixed_raw_history
+```
+
+删去命中片段组保留同一陈述、时刻、发布者、标题以及最多 1,500 字符窗口内的其余正文。它测命中片段的作用，不能当作去掉整篇文章。必要片段组进一步要求删去后从明确变为不确定或转向。所有组都固定原来完整读数所学的规则。措辞对照用同一陈述、同样的请求时点、同一预测器，把读到的内容换为原题或历史词对应的材料。自然交付保留单边失败，配平组只有三方都收到材料时才各交一段正文。仍计全部预约和全部预测时点。无合格词、未返回及交付后不改变预测可由逐行记录区分。强制查询属于诊断。
+
+### 每个截止时刻实际可见的正文片段
+
+```bash
+for stage in early fit cal; do
+  bash run.sh value_fragmentindex.py "$stage"
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_fragmentindex.py "$stage" --physical=0
+done
+```
+
+把原先只有词法索引的短正文和额外核验的公司公告置于同一时间过滤规则下，对每个任务仅使用其可见集合。原始材料沿用更严格的任务可见性和版次，增加的公告按受理与发布日期复核后的时刻、最长 14 天在所有任务可查，保留全文及命中偏移。每段上限 64 个词与 680 个字符。向量输入仅含正文，去重使用逐条实际输入，不用标题或检索来源代替正文。冻结的 Qwen3-Embedding-0.6B 与之前的缓存共用，单条向量不读取同批其他样本的分布。负对照不训练或筛选。计时与固定参数在 vectors/dated_fragments_*.json。
