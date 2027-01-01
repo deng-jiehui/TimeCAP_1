@@ -8,3 +8,4 @@ scipy
 Pillow
 tabicl==2.2.1
 xlrd==2.0.2
+numba==0.58.1

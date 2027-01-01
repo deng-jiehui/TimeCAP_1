@@ -759,3 +759,24 @@ bash run.sh value_diagnostic.py guard check_lesson check_lesson routine lesson a
 | 遮蔽证据 | 75.8116 | 429 |
 
 核验消除了把美元兑日元当日经期货的错配。核验相对未核验 +0.515 个百分点，块长 8 的描述性区间 [0.082, 1.124]。相对固定背景 +0.099 [−0.108, 0.323]，相对同预算语义自动 +0.069 [−0.165, 0.329]。后两项的多数票改对和改错均为 0。真实反馈与目录提示得分一样。完全遮蔽读数时本方法强制精确回退，不能据此认定从正文提取了独立信息。新增来源和自主问句尚无可靠的净提升。本表未超过早先的强自动方案。实验仍只限训练期，原验证及原测试未重评。
+
+## 同一时点隐藏读数并分别打开一条来源
+
+```bash
+bash run.sh value_exposures.py
+bash run.sh value_probes.py fit cal
+bash run.sh value_reveal.py fit
+bash run.sh value_reveal.py cal
+bash run.sh value_prospect.py cal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_branchquery.py cal write --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_branchquery.py cal embed --physical=0
+bash run.sh value_branchquery.py cal audit
+bash run.sh value_revelation.py cal
+bash run.sh value_diagnostic.py revelation earlier earlier routine expected statistical exposure target history broad list random refute hidden signed raw count untrained
+```
+
+先用相同的极端随机树（128 棵，3 个训练种子）测量不同输入能否解释目标。1,067 条重复校准上的七项宏 F1 均值，常规输入 65.374%，另加当期发行资料 66.159%，包含事后整理的利率与拍卖序列时 66.212%。这是诊断所有信息的实验，读取成本不同，不能与单次搜索直接比较。
+
+正式检索模型另拟合 192 棵树，排除事后整理表和额外常规字段。未知来源按较早训练样本的子节点质量积分，打开一个来源后只走该来源读数对应的分支，保持其他来源隐藏。用隐藏读数时的分支分歧、决策效用增量和较早窗口的预测损失、分类变化计算检索价值。该近似不保证是给定当前已知特征的真实条件分布。有效性预检未通过的额外预测器（日经、死亡率）保留原预测，仍计入总分。
+
+9B 收到 102 个不同的提示，直接停止 0 次。历史反馈组在校准段发出 290 请求，289 有结果。宏 F1 为 76.0464%，相对固定背景 75.8116% 的差为 +0.235 个百分点，时间块 8 的 95% 配对区间 [−0.013, 0.540]，多数票改对 2、改错 1，精确 McNemar p=1。同预算自动、仅题目、打乱提示等产生相同的请求和逐例概率。没有观察到智能体提问的独立收益。所有结果只用于训练期开发诊断。
