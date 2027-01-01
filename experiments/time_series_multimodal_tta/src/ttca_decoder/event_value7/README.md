@@ -426,3 +426,32 @@ bash run.sh value_bridge.py cal
 bash run.sh value_stability.py cal
 bash run.sh test_discount.py
 ```
+
+### 学习一次查询和追问的决策收益
+
+训练期按照原滚动决策给保留、采用不同幅度的动作记分。以当前已结束标签替换对应时点的预测，计算决策的期望收益变化，加上当时的多类概率损失下降。另比较只用概率、只看判对、只看软决策。主程序先记录每一步的决策，禁止根据当前没查过的内容选择动作。二次提问只在第一次真正发出查询后可用。同一来源类型、同一原文、同一篇文章或数值输出一样的第二条不能算作新证据。不同来源仍可能共享上游信号。
+
+- second 组汇总里的 search 是至少查过一次的时点数。真实总请求需要逐任务在 detail 中对 0sent 和 1sent 分别求和。novel 是通过重复检查的可读返回，verify 指两次读数相对各自遮挡数值后的修正内积大于零。它只表明方向一致。
+- 首次回答会改变下一步决策。clock_robot 控制复用另一策略的追问时机，属于事后的同预算干预。另报机器人自行决策的表现。recent 和 former 仅在同一预报期可核查两份公报时生效，两份都用 blend 读数。
+
+```bash
+bash run.sh value_credit.py cal
+bash run.sh value_second.py cal
+bash run.sh test_feedback.py
+```
+
+### 历史错误与开放提问
+
+在早期的 1,650 个时点复盘查询。只有在下一阶段前已结算的记录参与训练。每个样本的每种文体只在训练时发现一份未计入过的新文章。文章主体前 12,000 个字符仅用于提炼训练线索。两段时间中与常规概率残差同向关联的词会写入经验，还包括历史提问常误命中的类别。关联词可能来自偶然，必须留给后续时点检验。
+
+生成设置延续 9B 确定性解码。分别给模型来源描述、加入过往漏报和误报的线索、加入查询误投信息。另给预测前两种答案，让它自己写支持或反驳的搜索词，允许跨话题及 STOP。初步主题生成、检索成本和训练中的反事实探索需与实际预测时的请求数分开。早期语料可能参与过问题构建，只能作为训练。
+
+```bash
+bash run.sh value_ground.py
+bash run.sh value_syllabus.py
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_debate.py --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_textpool.py embed --physical=0
+bash run.sh value_textpool.py search
+```
