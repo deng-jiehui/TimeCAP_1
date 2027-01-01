@@ -341,3 +341,20 @@ bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_register.py embed --physical=0
 for phase in fit cal; do bash run.sh value_objection.py "$phase"; done
 ```
+
+### 检索与可见证据
+
+`value_broadsheet.py` 合并已有的搜索词，只有材料池或查询变化时重新查找。相同模型上下文、标题和正文判断按散列复用。同一条数据上离线尝试多种问法的开销与一次实际调用的开销分开。每个策略只看到自己一次命中的那一段。站点和日历的适用性在建立资料库时统一核验。
+
+`value_extract.py` 不接触结果标签。从可见文字提取统计量，保留每个段落与原文的散列。航空报码中未出现某个现象只表示没有记录。流感周报要在返回段落中重读出同一数值、疾病定义和检测对象。周报其他页可以否决冲突数字，不能补回被遮蔽的上下文。下列命令中 read 不带物理卡时只统计缓存命中和待判断的数量。
+
+```bash
+bash run.sh value_extract.py
+for phase in fit cal review; do
+  bash run.sh value_broadsheet.py "$phase" retrieve
+  bash run.sh value_broadsheet.py "$phase" read
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_broadsheet.py "$phase" read --physical=0
+  bash run.sh value_broadsheet.py "$phase" collect
+done
+```
