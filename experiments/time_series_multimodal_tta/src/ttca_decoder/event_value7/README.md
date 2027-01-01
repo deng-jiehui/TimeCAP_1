@@ -355,7 +355,7 @@ for phase in fit cal review; do
   bash run.sh value_broadsheet.py "$phase" read
   bash ../event_replay7/ready_gpu.sh 0 2
   CUDA_VISIBLE_DEVICES=2 bash run.sh value_broadsheet.py "$phase" read --physical=0
-  bash run.sh value_broadsheet.py "$phase" collect
+  bash run.sh value_complete.py "$phase"
 done
 ```
 
@@ -377,4 +377,35 @@ done
 bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_contest.py embed --physical=0
 for phase in fit cal; do bash run.sh value_contest.py "$phase"; done
+```
+
+### 历史收益与当前改判
+
+`value_complete.py` 在读取扩展前的结果后才切换目录，避免同名清单解析到扩展目录。`value_appear.py` 同时核验来源、时间、正文段落与测量字段。对于一个类别和其余类别之间的对照，用对应赔率的变化更新两组概率，保持其余类别间的相对概率。`value_gambit.py` 从已结束的同一目标时间序列学习两个独立决策。先按既有预测状态估计问题的历史收益，再按实际返回的单条证据及预测状态定价。允许零步、半步、整步。提问前看不到当前命中和当期内容。训练时另记前次材料的收益，前次材料替换仅作机制诊断，使用当次的采纳条件。隐藏正文时数值分支必然退回，需与保留标题的可预测对照分开。校准段上全候选选择的点估计 75.765%，同预算自动 75.730%，强化常规 75.812%。相对自动检索的配对时间块区间包含零。
+
+```bash
+for part in fit cal; do bash run.sh value_appear.py "$part"; done
+bash run.sh value_gambit.py cal
+bash run.sh value_diagnostic.py contest open open routine auto open_clock_auto open_clock_static open_to_automatic open_to_evidence open_to_attach open_to_ask open_all open_force open_previous open_paired shuffled_open open_hidden phrase
+```
+
+### 扩大可探索的主题
+
+复用 `timecap_asof7_delta_k32_h64_c0.1_reg16_s2022-26/inputs` 中的 IEM ASOS 观测和 HistData 美元兑日元分钟档。严格先验时间截断。站点报告预留 30 分钟，最早使用当前和约三小时前都有可核验观测的站点。微量与零区分。外汇报价用固定 UTC−5 的记录分钟结束、额外五分钟及一分钟查询间隔。每个时点的所有方法看到相同检索池，收到一段不超过 1500 字符的观测或原文。未重跑旧检索池中的相同推理。新池中的检索分开计费。
+
+`value_widen.py` 允许模型初判不相关的问题进入训练候选。将是否值得查询交给历史验证。它记录了每个决策时点的离线探索，不能把多条候选都作为在线输入。拟合主体中前段用于学习历史测量，后段 1,105 条用于估计问题价值。历史尾部只生成冻结预测，不从这里触发评分。
+
+```bash
+bash run.sh value_nearby.py build
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_nearby.py embed --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_supplement.py questions --physical=0
+for phase in fit cal; do bash run.sh value_supplement.py "$phase"; done
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_widen.py embed --physical=0
+for phase in fit cal; do
+  bash run.sh value_widen.py search --stage "$phase"
+  bash run.sh value_widen.py read --stage "$phase"
+done
 ```
