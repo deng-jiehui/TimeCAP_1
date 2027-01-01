@@ -2331,3 +2331,42 @@ bash run.sh value_pairprints.py
 - 用另外一份交易快照，在 2020 年及以前的匹配时点对齐五分钟价格变化。固定比较正负一小时、五分钟、一分钟和零偏移。SPY 冬令时和夏令时的相关系数在零偏移均最高，分别为 0.967 和 0.891。HYG 和 TLT 同样以零偏移最高。保留 13 个标的 3,718,441 条有效分钟线。预留成交分钟本身和发布 15 分钟，构造的窗口在决策时点前 20 分钟结束。半日市按原来的决策时钟截断。区间价格只在同一天内比较。第三方历史档案可能含拆分调整或事后修订，时钟交叉检查无法验证每条记录的首次发布。
 - [合约单位与行权说明](https://www.theocc.com/clearance-and-settlement/clearing/etf-options)和[周度到期说明](https://cdn.cboe.com/resources/release_notes/2018/Monday-Expiring-Weekly-Options-in-SPY.pdf)仅用于核对字段。按实际到期日选距当时 1 至 8 个自然日的 SPY 合约，排除同日到期、无成交、缺现货和同分钟同合约重复记录。680 个可对齐时点的交易时段内，20,569,068 条合约分钟记录中 17,922,140 条位于现价附近且通过数值检查。看涨与看跌要求同分钟、同到期日、同行权价，且行权价与现货之差在现货的 0.5% 以内，共 1,958,293 对。每分钟先取到期最早的，再选最接近平值的。跨年 10 日合并相邻到期年，不能重复计算比率。最终有 249,670 个分钟具备价格对，679 个时点在末五分钟有记录。两边末笔成交未必同时发生，不能解释为可执行的组合报价。成交量也不能确定交易方向或开平仓。
 - 归档在 `public_markets` 下。全部统计为资料覆盖和时钟核查，不是对分类效果的检验。没有读取训练期末段和原验证、原测试答案。
+
+### 按历史回报筛选可查事实及两次拒绝
+
+```bash
+bash run.sh value_pricedesk.py
+bash run.sh value_wager.py
+bash run.sh value_briefdesk.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_briefdesk.py subject --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_briefdesk.py rewrite --physical=0
+bash run.sh value_briefdesk.py summary
+bash run.sh value_marketlink.py
+bash run.sh value_measurement.py cal
+bash run.sh value_waiter.py cal
+bash run.sh value_family.py waiter balance event_rewards_choose,routine,strict,event,event_same,event_identified,event_hidden,event_forced,event_rewards_subject,event_rewards_rewrite,event_machine,event_omitted_choose,event_shifted_choose,event_untrained_choose,event_listed,event_extension,event_rank event_machine,event_previous,event_extension,event_global,event_listed strict_rewards_choose,strict,routine,strict_machine,strict_listed,strict_extension
+```
+
+七项共用带发布日期、对象、字段、回看或前瞻区间与聚合统计的查询接口。金融市场的两组时钟各能额外接入 279 个候选字段。所有候选只要实时时钟不重合，就没有当时的读数。新增部分含 13 种资产的 6 类读数及 SPY 的 5 类期权配对统计。不同窗口、统计量和同一材料的多个摘要高度相关。候选数不能当作独立事件数。不能把这些交易数据称为新闻正文。底层文件在本机归档，只提交代码。
+
+1. 在最早一段留出四成用于起步。以后每 16 个时点重新估计每个字段在常规背景外的修正，要求训练结果严格早于本批预测时间。以半平方概率损失的下降和改对减改错为收益，区分训练前后两段。每个增量从历史秩变换和给定原概率的残差中估计，限制单类对数偏移幅度为 ln 2。后段还未发生的收益绝不能进入首次选题。
+2. 先给出决策中可能混淆的两个类别，允许 9B 自拟选题和放弃。另一步把选题改写为检索式。真实分数、移位分数、隐藏分数和不含反馈的候选都是同一模型。共 60 个情境，四组共 230 条去重的选题提示和 106 条改写提示。真实组 17 次停止，43 次提出问题，选题和改写分别有 34、33 次词面命中。这个命中包含错误，例如“降水概率”可能误取条件降雪概率，不能当作正确寻址。
+3. 结清第二段后检查两段的支持度、收益和当前预测相似度。下单只看旧轨迹与当前预测。预先排除在已知读数范围内无法改变类别的动作。取到读数之后，再单独检查方向是否在历史上获益。没有合格动作就不搜。拿到读数仍然可以拒绝修改。延迟对照必须退到严格更早的时钟，遇到多个目标共享同一发布时间要整体跳过。
+4. 训练期校准 1,067 项的 `event` 是已含正文和讨论的历史方案。所有费用、改动数均是其上新增部分。固定背景 75.812%，原强自动 77.242%，原事件方案 77.981%。首次真实选择没有一项同时通过前后两段检查，新增请求 0，增益严格为 0。同日期自动组也没有请求。自动在全库选择则下单 297 次，5 次没有回执，191 次收到后不改，101 次改变概率，宏 F1 76.794%。多数票对原事件方案改对 1、改错 14。仅选新增市场数据下单 59 次，宏 F1 77.255%。少搜的收益不能解释为搜到了有用事实。
+5. 每个任务的四项基础指标和 AUROC、配对时间块区间、七项等权平均、精确 McNemar 及回退见 `diagnosis/contrast/waiter/balance`、`trials/waiter/cal` 与 `witness/receipts/cal`。按块长 8 同时校正的自主组减全库自动为 +1.187 个百分点 [−0.110, 2.693]。仍需与保留原预测及同样查询费用的对照比较。校准段反复用于开发，局部区间没有覆盖跨轮选择。
+
+### 失败原因能否帮助再选题
+
+```bash
+bash run.sh value_reconsiderseq.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_reconsiderseq.py write --physical=0
+bash run.sh value_reconsiderseq.py match
+bash run.sh value_renewseq.py orders cal
+bash run.sh value_renewseq.py pay cal
+bash run.sh value_family.py renewseq charge event_repair,event,strict,routine,event_blank,event_misprice,event_fresh,event_pooled,event_wrong_pair,event_charge,event_catalogue,event_machine,event_same_dates,event_same_service,event_same_item,event_stop_removed,event_unrevised,event_hidden,event_outdated,event_forced,event_slow strict_repair,strict,routine,strict_machine,strict_same_dates,strict_same_service,strict_same_item,strict_blank,strict_misprice,strict_fresh
+```
+
+第二次机会显示早先的题目、无法执行或历史收益不稳定的原因，以及两段均有历史支持的记录名称。真实反馈、移位反馈、去掉显示的收益和去掉旧问题可相互对比。无分数组仍有经过历史筛选的目录。选择缺少完整字段时不能用相近单词顶替，保留未识别记录。当前先验概率最高的两个类别决定进入哪个冲突情境。三种配对对照依次在相同日期选择任意合格记录、相同服务类型和相同来源产品。费用按单个索引查询定义，原始返回条数另计。该组检验能否在已学会的目录内纠错，不能单独验证开放网络自由改写的价值。
