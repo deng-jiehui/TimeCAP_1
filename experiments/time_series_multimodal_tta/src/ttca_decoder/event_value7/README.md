@@ -2253,3 +2253,33 @@ bash run.sh value_family.py livecheck support autonomous_even,routine,strict,sta
 |相同实际条数，严格组|77.507|77.446|+0.061|[−0.206, 0.340]|2 / 1|
 
 自然交付自主 57 篇和 2,131 条，条件自动 53 篇和 2,406 条。相同条数两边都是 53 篇和 2,131 条，134 次交付。另 31 个时点仍计入。与原题对照同等交付时，新增选题只高 0.022，校正 [−0.250, 0.316]。同条数下新旧索引相差 −0.011，校正 [−0.605, 0.549]。相比不追加的强自动，自然交付 +0.739 [−0.026, 1.697]，同条数 +0.602 [−0.132, 1.547]。宽组自然交付 +0.703 [−0.016, 1.641]，多数票 10 对 2 错，精确 p 为 0.03857，仍未满足整体标准。相关性审查复用 176 份记录，另有 47 份，对相同可见提示去重后追加 123 个判断。明细见 `editions/matched`、`diagnosis/contrast/livecheck/support`。
+
+### 正文的命中情况与时间、标题、来源
+
+```bash
+bash run.sh value_bylineseq.py
+bash run.sh value_contentscope.py cal
+bash run.sh value_family.py contentscope masks autonomous_open_body,autonomous_open_time,autonomous_open_metadata,autonomous_open_unique,autonomous_open_joint autonomous_open_joint,autonomous_open_metadata,strict autonomous_open_unique,strict autonomous_even_body,autonomous_even_time,autonomous_even_metadata,autonomous_even_unique,autonomous_even_joint autonomous_even_joint,autonomous_even_metadata,strict autonomous_even_unique,strict statistical_even_body,statistical_even_time,statistical_even_metadata,statistical_even_unique,statistical_even_joint statistical_even_joint,statistical_even_metadata,strict statistical_even_unique,strict autonomous_even_unique,statistical_even_unique autonomous_even_metadata,statistical_even_metadata autonomous_even_joint,statistical_even_joint autonomous_even_body,statistical_even_body autonomous_open_body,strict,routine
+```
+
+固定实际返回、命中时点、数量、定位字段与原检索顺序，分别改动读者能看的内容。元数据可以用标题命中强度、历史上最常出现的四个发布者的指示量、首末发布时间间隔与返回量。正文读数是命中词的频率和覆盖，论坛则是命中发言者自报的立场。这里不能把它解释为对所有材料的完整语义理解。校准前的旧索引用于学习读数与收益，本轮截止时刻按新版索引阅读。遮蔽对照使用原先依赖正文完成的检索，所以仅隔离检索后的读数。
+
+在自然交付下仅按正文量读为 77.981%，仅看元数据为 76.999%，差 +0.983 个百分点，组内同时校正 [0.233, 1.857]，多数票改对 15、改错 4，精确 p 为 0.0192。用历史回归剔除与元数据共变的部分后为 77.877%，相对不追加的强自动 +0.635 [−0.045, 1.417]。相同材料量下正文读数对元数据 +0.846 [0.126, 1.695]，13 对 4 错。但在同一个多变量读者里加入正文仅 +0.277 [−0.522, 1.013]，7 对 4 错。剔除共变后的读数比等量自动 +0.452 [−0.058, 1.147]，6 对 1 错。不同读者的比较含学习方式差异，还不能独立证明自主选题。见 `diagnosis/contrast/contentscope/masks`。
+
+### 在同一条材料里强制包含某个必要词
+
+```bash
+bash run.sh value_demands.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2 || exit 1
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_demands.py write --physical=0
+bash run.sh value_demands.py assemble
+bash run.sh value_requireindex.py fit
+bash run.sh value_needprice.py
+bash run.sh value_requireindex.py cal
+bash run.sh value_needbid.py cal
+bash run.sh value_family.py needbid primary bound_rewards,routine,strict,original,degrees,bound_shifted,bound_exposure,bound_blind,bound_specific,bound_popular,bound_tracked,demand_rewards demand_rewards,original,strict,demand_shifted,demand_exposure,demand_blind,demand_specific,demand_popular,demand_tracked l0,r0 l1,r1 l2,r2 l3,r3 l4,r4 l5,r5 l6,r6 l7,r7
+```
+
+在拟合前段用已经结算的预测误差与词的出现量给模型反馈。要求在同一文档中满足一个自主提出的必要词，并至少命中原来一词。模型也可以放弃。这能检验多个词分散出现时，收紧搜索是否改变取回的事实。原题决定读数，避免换词时一起改变阅读标准。模型的四种提示覆盖 113 个有历史支持的问题，另有罕见词、常见词和残差关联词对照。真反馈得到 55 个词，58 次放弃，0 次格式错误。旋转反馈为 57、56、0，两者 97 个选择相同。只给频次时 2 次格式错误，不给提示时 17 次。复用已有命中后，每段新增 295 列检索记录。
+
+对 309 对原题和收紧后问题逐批核对。只用此前成熟的拟合记录，保留超过不搜和原题、且没有净增加误判的动作，再对当前预测附近的历史做相同核验。51 对能通过全局条件。固定 165 次追加机会后，真正替换 13 次，仅 1 次改变概率与分类。该次由命中变成没有返回。宏 F1 从 77.981% 到 77.935%，差 −0.046 [−0.243, 0.000]，0 对 1 错。等量截断后两组分类相同。若直接按模型意愿收紧或放弃，仅发出 132 次，得 77.561%，差 −0.420 [−1.350, 0.182]，1 对 6 错。两种执行方式的真反馈与旋转反馈分类都相同。后者的等量比较只对齐收到的数量，查询次数可以不同。见 `required_words/bids/cal/complete.csv` 和 `diagnosis/contrast/needbid/primary`。全部为反复使用的训练期校准，未按尾段选条件。
