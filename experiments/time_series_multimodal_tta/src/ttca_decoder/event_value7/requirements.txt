@@ -6,3 +6,4 @@ lxml
 scikit-learn
 scipy
 Pillow
+tabicl==2.2.1
