@@ -1438,3 +1438,21 @@ bash run.sh value_readbid.py cal header
 bash run.sh value_readback.py cal body header
 bash run.sh value_readstudy.py cal
 ```
+
+### 针对当前预测错误的提问
+
+在严格早于预测时刻的信息上，把原预测与外部测量分别排在自己的历史分布里，考虑它们相差多少。第一段学习方向与修正，第二段逐笔记录三种子下实际的改对、改错、概率损失和旧材料替换。只有额外概率收益和净改对均为正、优于上次发布、且在早期有足够支撑时，才纳入主要提问候选。这个筛选是探索性的，候选多、可用历史少，相关量有机会误入。对标题、测量名和时间范围分别设匹配条件，通过也只表示字段有匹配，无法保证新闻中已发生该事件。
+
+提问前仅给常规概率、决策、摘要、类别差别和历史错配示例。问题与测量词可以重新撰写，也允许不查。旧反馈与当前材料隔离。主组应用当前相对位置，读后按修正方向检查旧收益，允许不采纳。没有历史分值的提问组也共享初筛目录和时间选择，故只检验把分值和失败范例交给 9B 的边际贡献。错配组只错开目录分值，移去失败示例。字段式读取器与上一节的文本阅读器不同。
+
+```bash
+bash run.sh value_crossings.py fit cal
+bash run.sh value_pledge.py cal trained --inspect
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pledge.py cal trained --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pledge.py cal untrained --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pledge.py cal displaced --physical=0
+bash run.sh value_mandate.py cal trained
+bash run.sh value_underwrite.py cal
+```
+
+对照保留不查、同一问题改自动选词、同日同费和同一视图内的自动选择、所有可发起时点的强自动、历史中位或上一份替换、关闭保留。中位值替换可单独检验仅将极端预测往常见值修正能带来多少收益。匹配费用对照对齐了找到对应字段的时点和声明费用；搜索未命中、读取实际文章数及模型耗时需另计。历史拟合后共 417 个校准时点可以发起提问。预定使用全部 1,067 个时点计分，包含不搜和保留。
