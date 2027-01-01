@@ -3170,3 +3170,26 @@ bash run.sh value_pairreader.py cal
 bash run.sh value_pairfactor.py components
 bash run.sh value_pairfactor.py inference
 ```
+
+### 预报适用时间的变化与重复判读检查
+
+前段纽约 350 个历史时间点里，251 个时间点要隔一天才进入标注目标期。后段 234 个时间点全部从截止时刻开始进入目标期。旧金山和休斯敦的前段分别有 247、259 个隔天目标。只按当时可知的提前量分组，不移动截止时间、目标时间或标签。
+
+对照已结算的分时标签，在每天总权重相等时，纽约分区公告新版对当即进入目标时段的区间 AUROC 为 0.862，隔天为 0.635。只用新旧版本之差分别为 0.657、0.465。当前基础概率在这两个子集为 0.802、0.787。休斯敦新版为 0.817、0.679，旧金山 0.594、0.493。均为样本外推前的分段描述，季节等也有差异，不能单独归因于提前量。区间识别与最终整日预测分开。只看已结算的拟合数据，再比较所有历史与相同提前量历史，返回资料固定到同一行。只有一个提前量时复用已冻结的预测。
+
+```bash
+bash run.sh value_revisionclock.py early
+bash run.sh value_revisionclock.py fit
+bash run.sh value_horizontest.py fit
+bash run.sh value_horizontest.py diagnose
+```
+
+校准段大量独立的新提示可用下列方式取代上面的单进程判读，二选一。先完成计划。每个不同提示用散列排序后交给一个进程，去掉先前所有阶段已有的提示，两个分片无交集，全部对照共享合并结果。每卡启动前检查物理型号和占用，进程内部再校验可见设备与 UUID。仅在对应卡可用时运行，分片可以先后执行。发生中断只补缺失键。合并时检查交集、全集、概率长度及和、摘要。累计用时为各分片用时之和。
+
+```bash
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_readhalves.py cal read --part=0 --physical=0
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_readhalves.py cal read --part=1 --physical=1
+bash run.sh value_readhalves.py cal seal
+```
