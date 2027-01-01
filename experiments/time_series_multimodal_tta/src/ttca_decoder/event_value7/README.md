@@ -581,3 +581,42 @@ bash run.sh value_words.py cal search
 第一段训练历史产生可验证的问题。支持数至少五次，数值问题用早期分位值及端点，短语必须在一个原文段内出现，日历以按时可见的表为准。每个问题预先承诺只允许一次检查。语义相同的命中依次按发布日期、稳定标识选择证据。命中前不用当天任何候选材料决定查什么。前后两段各扣除结算隔离期，评价同方向概率修正的对数分数，同时扣除背景可解释的偏差。用每类被尝试的问题数收缩。这里的分值不是显著性检验。9B 对每类靠前的 16 个不同主题交换选项顺序做机制审核。自动对照可用全部主题，另比较同预算、相同短名单、去日历、遮掉证据、使用前一期、强制搜索等版本。
 
 结构化检查直接返回满足断言的第一份证据，未找到也计费。自由搜索只读档案按检索词排第一的材料，若无法核实预先承诺的证据则保留原预测。两种工具分开分析。比较符修复只接受与原定方向和数值完全匹配的表达式，原解析分支始终保留。9B 通过 13 个条件，实际只用了 3 个。结构化检查 29 次，8 次命中，宏 F1 为 75.5488%。在有候选的时点全部查询共 452 次，分类相同，排序和概率分数略差。自由改写和自动模板均只核实一条正文，分别为 75.7683% 与 75.8317%。这些结果无法证明自选题、改写或日历具有独立的预测优势。完整校准对照见 portable、exceptions、verbal 三个目录。时间顺序末段仍未计分。
+
+### 检验同一提问能否在不同读数方式下帮助预测
+
+```bash
+bash run.sh value_inventory.py
+bash run.sh value_relay.py cal learn
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_relay.py cal judge --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_relay.py cal write --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_locate.py cal embed --physical=0
+bash run.sh value_locate.py cal search
+bash run.sh value_reroute.py cal
+bash run.sh value_diagnostic.py relay agent agent routine auto agent_matched_exact agent_headline agent_subject agent_experienced agent_evolve agent_year agent_paired agent_past agent_mean agent_always agent_retain random local veto
+bash run.sh value_practice.py cal
+bash run.sh value_switch.py cal
+bash run.sh value_isolate.py fit cal
+bash run.sh value_diagnostic.py isolate agent agent routine agent_matched_exact lag1 lag4 lag8 reference missing numbers matched zero width
+```
+
+inventory 只作诊断，包含已经看过的训练校准结果。学习脚本不读取该表。早期材料用于拟合本任务、其他同定义任务、合并任务三个读数模型。两任务的类别含义不一致时禁止互借经验。较晚的已结算记录检验同一发行方和同类公告能否同时改善宏 F1 与概率误差。按所有可用模型中最小的平均概率收益定价。各提问共用同一批历史决策，读数模型之间并非独立统计重复。未通过时的报价为零，不必检索。此处的复现条件是探索性设计，不能解释为显著性检验。
+
+9B 在不看当前原文和结算结果时评议来源与任务的关系，交换选项顺序。比较直接否决、按相关概率定优先级及纯统计自动查询。relay 在一个阶段内对来源排序一次，每个时点单独判断历史命中值有没有可能改变一个种子的分类。报告该判断的强制查询对照，因为新的数值可能超出历史范围。agent 使用有明确地址的查询，agent_subject 才是把选定对象交给 9B 自由写词，agent_headline 用同一对象的标题，agent_evolve 可另选主题。practice 在之前的时点回放问题，选择过去真正能找到相同材料的措辞。switch 在每个时点基于预先可见的概率和分类边界另行估值，允许换题，读完后选择不改、半量或全量。
+
+对 1,067 个训练期校准时点重复探索，七项等权的三种子宏 F1 均值如下。
+
+| 方案 | 宏 F1 (%) | 搜索次数 |
+|---|---:|---:|
+| 固定背景 | 75.8116 | 0 |
+| 纯统计选择并查精确地址 | 76.5072 | 159 |
+| 上一行改用与 Agent 相同的时点 | 76.5494 | 147 |
+| 9B 参与排序，查精确地址 | 76.6662 | 147 |
+| 同一选题按标题查询 | 76.6662 | 147 |
+| 同一选题由 9B 生成词 | 76.6662 | 147 |
+| 忽略可否改判，所有有资格时点都查 | 76.5862 | 600 |
+| 动态换题，用历史概率误差控制采纳 | 76.6246 | 163 |
+| 动态换题，混合分类和概率奖惩 | 75.6398 | 163 |
+
+相对固定背景的差为 +0.855 个百分点，配对时间块区间为 [−0.035, +1.840]。相对 147 次自动检索只增加 0.117 个百分点，区间为 [−0.087, +0.340]。主要提升来自标普，自动方法也有这部分改善。固定背景和自动方法同样保留三种子。三个种子下方向一致仍不足以证明独立样本上的优势。按已知标题搜索与写词的比较没有增益。把历史分数写入提示后发生了一次预报时段错配，历史 230 份纽约公告均未命中，改回原问题后 230 份均命中。单纯少读正文导致总分上升不能归给改写。
+
+isolate 在同一机构、同一查询、相同已付费记录、相同日期和相同常规概率下替换测量。先以缓存读数逐行验证两种计算完全一致至数值舍入精度。reference 以历史中秩代替当期观测，保留缺失掩码及预测条件；missing 连是否缺测也遮掉。lag1 在本次预测状态下使用上一期的观测，past 则连同上一期的预测状态一起替换。width 使用当前数值的幅度，因此不属于遮蔽。匹配前发现不可比较的行须限制在两端都可读的结果上，并继续报告全部样本。以上结果都不用于宣称已通过独立验证。
