@@ -2866,3 +2866,49 @@ bash run.sh value_family.py bodytrade terms strict_machine_purchase_revised_word
 bash run.sh value_factedit.py cal
 bash run.sh value_family.py factedit attribution routine_autonomous_offered,routine,routine_auto_offered,routine_statistical_offered,routine_autonomous_removed,routine_autonomous_necessary,routine_autonomous_pinned routine_fixed_offered,routine,routine_fixed_removed,routine_fixed_necessary,routine_fixed_pinned routine_autonomous_even_compose,routine_autonomous_even_raw,routine_autonomous_even_history routine_autonomous_raw_compose,routine_autonomous_raw_raw,routine_autonomous_raw_history routine_fixed_even_compose,routine_fixed_even_raw,routine_fixed_even_history routine_fixed_raw_compose,routine_fixed_raw_raw,routine_fixed_raw_history strict_autonomous_offered,strict,strict_auto_offered,strict_statistical_offered,strict_autonomous_removed,strict_autonomous_necessary,strict_autonomous_pinned strict_fixed_offered,strict,strict_fixed_removed,strict_fixed_necessary,strict_fixed_pinned strict_autonomous_even_compose,strict_autonomous_even_raw,strict_autonomous_even_history strict_autonomous_raw_compose,strict_autonomous_raw_raw,strict_autonomous_raw_history strict_fixed_even_compose,strict_fixed_even_raw,strict_fixed_even_history strict_fixed_raw_compose,strict_fixed_raw_raw,strict_fixed_raw_history event_autonomous_offered,event,event_auto_offered,event_statistical_offered,event_autonomous_removed,event_autonomous_necessary,event_autonomous_pinned event_fixed_offered,event,event_fixed_removed,event_fixed_necessary,event_fixed_pinned event_autonomous_even_compose,event_autonomous_even_raw,event_autonomous_even_history event_autonomous_raw_compose,event_autonomous_raw_raw,event_autonomous_raw_history event_fixed_even_compose,event_fixed_even_raw,event_fixed_even_history event_fixed_raw_compose,event_fixed_raw_raw,event_fixed_raw_history
 ```
+
+### 读取新正文的实际增量
+
+检索库在校准段有 542,327 个位置、235,691 段去重正文。9B 只负责提出与调整查询，响应使用问句不可见的同一阅读器。124 次预约在读到当期返回之前固定，纽约 45、日经 77、流感阳性 2。独立预检时死亡率的本段真实标签只有一类，属于负对照，不提供学习回报。所有统计都在 1,067 个原训练期校准时点上计算，包含没有发出请求的行。表中请求均为在原有起点上的追加，翻类按至少一个种子有变化的时点计数。
+
+| 起点或追加动作 | 请求 | 命中 | 收到未用 | 改概率 | 翻类 | 宏 F1 % | AUROC % | κ % | 平衡准确率 % |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 固定常规 | 0 | 0 | 0 | 0 | 0 | 75.812 | 85.493 | 见逐项表 | 见逐项表 |
+| 共同强自动 | 0 | 0 | 0 | 0 | 0 | 77.242 ± 0.788 | 86.229 | 61.682 | 77.318 |
+| 强自动再查自动问题 | 124 | 124 | 61 | 63 | 3 | 77.311 ± 0.799 | 86.230 | 61.856 | 77.426 |
+| 两类问题共同竞价 | 124 | 124 | 61 | 63 | 3 | 77.311 ± 0.799 | 86.230 | 61.856 | 77.426 |
+| 只开自主问题 | 124 | 124 | 66 | 58 | 1 | 77.281 ± 0.748 | 86.232 | 61.760 | 77.372 |
+| 自主问题，关闭搜前拒绝 | 369 | 369 | 311 | 58 | 1 | 77.281 | 86.232 | 61.760 | 77.372 |
+| 自主问题，关闭读后拒绝 | 124 | 124 | 0 | 124 | 3 | 77.279 | 86.234 | 61.750 | 77.369 |
+| 自主问题，只给时间、发布者、标题 | 124 | 124 | 64 | 60 | 2 | 77.211 | 86.232 | 61.649 | 77.301 |
+
+共同竞价只选 2 次自主问题，122 次自动。相对再查自动问题的差值是 0。纯自主问题比同日同额的自动问题 −0.030 个百分点，组内校正区间 [−0.208, 0.051]，多数票净改对和改错各 0，精确 p 为 1。只取消搜前拒绝多付 245 次，没有增加实际采纳。读后拒绝的点增益 +0.001 [−0.126, 0.116]，正文相对于只保留标题等字段 +0.069 [0, 0.264]。这些比较都不能证明独立提点。
+
+固定自主预约和目标，初题、初题另写词、反馈改题、反馈改题再写词四组宏 F1 都是 77.281%。与初题相比，另外三组分别有 30、27、38 个时点概率不同，分类完全相同。选题修订及另写词的平均边际贡献均为 0，零宽样本重采样区间只表示这批分类没变。与机械压缩后的改题相比另写词 +0.038 [0, 0.216]。在自动决定的目标上则分别为 −0.019 [−0.206, 0.075] 和 +0.011 [0, 0.064]。未过门。不把最好的旧方案当成这一步的得分。
+
+拟合期间，两个市场发出自主查询时选中材料的发布时间中位距离分别为 169、162 小时。校准期 77 次日经查询只选中 35 段不同正文，中位年龄 143 小时。已排除重复预测和运行中断。下一步先让问题决定是否有本次新发布、或虽早已公布但只在本次预测窗口内发生的安排。
+
+### 由修订问题反查真实购买日程
+
+9B 为日经提出日本央行公司债购买日程。按[日本央行货币政策公告目录](https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2020/index.htm)取 2018 年 11 月至 2021 年 12 月 40 份计划和修订文件，排除一份制度条款文件。原始链接、发布日期和摘要见 `value_purchaseschedulelinks.py`。[2020 年 2 月 28 日的一份原文](https://www.boj.or.jp/en/mopo/mpmdeci/mpr_2020/rel200228a.pdf)列出计划拍卖日和执行日。只抽取公司债表，完整原文另存。文件内印字日期与索引日期必须一致，创建及修改日期不能晚于公告日。从公告日东京零点和两个文件时钟的最晚者再延迟 36 小时，严格早于截至时点，仅使用最新一份计划。不能证明当前存档和当时网络版本逐字相同。没有使用实际成交或后来报告的购买结果。
+
+```bash
+bash run.sh value_purchaseschedule.py
+# 本地已核验文件可用 --offline
+```
+
+共 124,135 个提取字符，包括版面空格。127 对日期含重复预告和修订，不能视作独立事件。金融任务每项校准段有 49/148 个预测窗口与计划日重叠，其中 26 次拍卖、23 次执行。按东京自然日计，无精确成交时间。当前公开文件来自实际问题，不能据此把来源准入的效益归给自主搜索。自动组使用同一份扩展资料。
+
+### 只看新增材料或已公告的当期安排
+
+按原时点序列，普通文档需满足上一预测时钟 ≤ 可见时刻 < 本次时钟。对提前公告的计划，取严格早于预测的最新版本，并要求计划日与预测区间有正长度重叠。文本只说安排及日期，不说结果。两个资料库均保留时间过滤，旧库不含日程。全任务使用同一接口，负对照不搜索。主动扩大资料库的想法来自已经看过的训练历史，不能把新老资料库差异当作独立验证。每份新文档对不重复正文段等权平均并归一化，原文由文件编号追溯，标题对照仅有可见时刻、发布者和标题。所有向量复用相同本地 Qwen3-Embedding-0.6B 缓存。下列准备步骤不读答案。
+
+```bash
+for period in early fit cal
+do
+  bash run.sh value_publishnow.py "$period" list
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_publishnow.py "$period" embed --physical=0
+  bash run.sh value_publishnow.py "$period" pack
+done
+```
