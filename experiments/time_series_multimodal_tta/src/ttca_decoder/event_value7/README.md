@@ -2283,3 +2283,30 @@ bash run.sh value_family.py needbid primary bound_rewards,routine,strict,origina
 在拟合前段用已经结算的预测误差与词的出现量给模型反馈。要求在同一文档中满足一个自主提出的必要词，并至少命中原来一词。模型也可以放弃。这能检验多个词分散出现时，收紧搜索是否改变取回的事实。原题决定读数，避免换词时一起改变阅读标准。模型的四种提示覆盖 113 个有历史支持的问题，另有罕见词、常见词和残差关联词对照。真反馈得到 55 个词，58 次放弃，0 次格式错误。旋转反馈为 57、56、0，两者 97 个选择相同。只给频次时 2 次格式错误，不给提示时 17 次。复用已有命中后，每段新增 295 列检索记录。
 
 对 309 对原题和收紧后问题逐批核对。只用此前成熟的拟合记录，保留超过不搜和原题、且没有净增加误判的动作，再对当前预测附近的历史做相同核验。51 对能通过全局条件。固定 165 次追加机会后，真正替换 13 次，仅 1 次改变概率与分类。该次由命中变成没有返回。宏 F1 从 77.981% 到 77.935%，差 −0.046 [−0.243, 0.000]，0 对 1 错。等量截断后两组分类相同。若直接按模型意愿收紧或放弃，仅发出 132 次，得 77.561%，差 −0.420 [−1.350, 0.182]，1 对 6 错。两种执行方式的真反馈与旋转反馈分类都相同。后者的等量比较只对齐收到的数量，查询次数可以不同。见 `required_words/bids/cal/complete.csv` 和 `diagnosis/contrast/needbid/primary`。全部为反复使用的训练期校准，未按尾段选条件。
+
+### 让模型提出同一查询下能区分两种情况的线索
+
+```bash
+bash run.sh value_underlay.py fit cal
+bash run.sh value_crosscue.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2 || exit 1
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crosscue.py write --physical=0
+bash run.sh value_crosscue.py assemble
+bash run.sh value_cuefacts.py fit
+bash run.sh value_cueprice.py
+bash run.sh value_cuefacts.py cal
+bash run.sh value_cuejudge.py cal
+bash run.sh value_family.py cuejudge forecast original_earned_errors,strict,routine,original,original_earned_rotated,original_earned_common,original_earned_unprompted,original_earned_score,original_earned_same_width,pooled_earned_errors,original_extra_errors original_extra_errors,original,original_extra_rotated,original_extra_score,pooled_extra_errors original_evidence_errors,strict,original,original_evidence_score,original_evidence_same_width,pooled_evidence_errors original_refuse_errors,strict,original,original_refuse_score
+bash run.sh value_cuedeal.py cal
+bash run.sh value_family.py cuedeal cues written_errors,strict,routine,original,pooled,written_rotated,written_common,written_unprompted,written_score,statistical_errors,statistical_score,both_errors,price_written_errors price_written_errors,strict,routine,original,pooled,price_written_rotated,price_written_score,price_statistical_score,price_both_errors matched_written_errors,matched_original,matched_pooled,matched_written_rotated,matched_written_score,matched_statistical_score both_errors,strict,original,both_score
+```
+
+在原 165 次追加机会里，纽约的 8 次相对不追加强自动的多数票改判全部发生在无雨日，6 次改对、2 次改错。日经两次改对与条件自动相同。仅凭命中多个词，无法说明检索得到了新的判断依据。因此保持原来的资料、服务和排序，先试验在命中资料中区分哪种情况出现。
+
+按原始编号和时刻还原拟合与校准各自的 216,310、184,966 条去重讨论。每一题的候选词仅根据最早一段该题已结算的查询响应生成。按原预测、文档数量或字数以及原来使用的读数，去掉词语出现中可预期的部分。再计算剩余量与两种类别预测误差差值的历史关联。与移位反馈、只看频次、无提示和统计选词比较。模型可自己写词、给出两组相反的线索或放弃。历史选题范围继承拟合全段筛选，拟合中的重放仅用于训练。
+
+共 111 个有支持的问题，444 条新提示。真实误差组 102 题通过严格解析，9 题格式不合。移位反馈 104 题通过、7 题不合。词频提示 92 通过、4 放弃、15 不合。无提示 87 通过、4 放弃、20 不合。对于有效提案，令 a 和 b 为两边每词平均出现次数。讨论中同一词在一条发言里只计一次。读数为 (a−b)/(1+a+b)，没有命中或两边相同时为零。只有训练期支持所述方向才允许改变赔率，不能把说反了的情况悄悄翻转。按每 16 条以前已成熟的历史，测量在已有读数之外再加入线索的概率损失和分类收益。对照包括只看线索、遇到方向相反就放弃原修正、始终加入以及按历史回报决定是否加入。保留旧预测和不搜始终为两个可取值为零的动作。
+
+在 165 个时点中 138 次收到材料，46 次两边词数有差别，38 次方向有拟合支持。直接加入线索宏 F1 为 77.462%，相对原读数 −0.519 个百分点，组内同时校正 [−1.536, 0.239]，多数票改对 2、改错 12，精确 p 为 0.01294。只看线索 76.853%，拒绝冲突 77.867%。在拟合阶段有 28 题符合追加收益条件，实际下单记录中没有同时通过局部收益检验又触发的修正，故严格组完全保留原来的 77.981%。不把这解释为提点。
+
+再把要求提前到查询前，优先选择有通过训练检验的具体线索、且整体胜过不搜的问题。强制同服务和同出手时机，不足时回到原题。实际换题 74 次，收到 141 份响应，改变概率 56 次，至少一个种子的分类改变 16 次。宏 F1 为 77.647%，比原选题 −0.334 [−0.974, 0.171]，比打乱反馈 −0.384 [−1.016, 0.130]，比统计选题加统计线索 +0.886 [−0.351, 2.506]。进一步加入线索读数为 77.607%。在六个组逐日截成相同数量后，每组 2,135 条材料，只替换题目相对原组 −0.122 [−0.415, 0.156]，相对统计组 +0.908 [−0.108, 2.387]。只能说明改变读者和选题有时会损害原方案。全部 1,067 条均计入，结果来自多次使用的校准期。记录在 `continuation` 及 `diagnosis/contrast/{cuejudge,cuedeal}`。
