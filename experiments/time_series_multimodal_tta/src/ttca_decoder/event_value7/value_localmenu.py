@@ -41,7 +41,8 @@ RECOVER='literal_'
 VERSIONS={RECOVER:(blind.CARRY,'literal'),NO_NAME:(blind.HIDE,'strict'),CURRENT:(blind.HIDE,'literal')}
 FIXED=CURRENT+BOTH
 REROUTE=tuple(prefix+k for prefix in VERSIONS for k in (*SCHEME,AHEADER))
-EFFECTS=(*ALL,AHEADER,DRAFT,DISPUTED,ONE,SECONDARY,AGREED,*REROUTE)
+ORIGINAL_EFFECTS=(*ALL,AHEADER,DRAFT,DISPUTED,ONE,SECONDARY,AGREED)
+EFFECTS=(*ORIGINAL_EFFECTS,*REROUTE)
 OPEN='automatic'
 SAME='same_day'
 WITHIN='same_archive'
@@ -114,7 +115,8 @@ def proposals(w):
         hits={k:[consensus(vals)]for k,vals in chosen.items()}
         hits.update({AHEADER:[j],DRAFT:[base_],DISPUTED:chosen[BOTH],ONE:[chosen[BOTH][0]],
                      SECONDARY:[chosen[BOTH][1]],AGREED:[base_ if stable(t,i,base_,reverse)else NOTHING]})
-        for arm in EFFECTS:
+        assert set(hits)==set(ORIGINAL_EFFECTS)
+        for arm in ORIGINAL_EFFECTS:
             accepted=sorted({k for k in hits[arm]if k>=0})
             output.append(dict(t=t,wave=w,service=s,slot=i,a=r['a'],b=r['b'],aim=r['reason'],
                      arm=arm,ids=accepted,original=base_,metric=f))
@@ -146,7 +148,10 @@ def menu():
         items={t:dict(terms=contents(t)[0],slots=[])for t in TASKS}
         locations={t:contents(t)[1]for t in TASKS}
         for w in WAVES:
-            for r in proposals(w)+alternatives(w):
+            slots=proposals(w)+alternatives(w)
+            assert Counter((r['t'],r['slot'],r['arm'])for r in slots)==Counter(
+                (t,i,k)for t,i in first(w)for k in EFFECTS)
+            for r in slots:
                 t,s=r['t'],r['service']
                 o=locations[t]
                 slots=items[t]['slots']
