@@ -29,6 +29,7 @@ from value_localmenu import (TRIAL,ORDER,DUE,SLIPS,PAST,AHEADER,DISPUTED,ONE,SEC
       ASSIGNED,HALF,SINGLE,GAP,DELAYED,SAME_SAMPLES,AUTO_SAMPLES,OUTCOMES,ARMS,
       contents,consensus,menu,context,choose,match,pricing,decide,note,execute,orders)
 import value_localmenu
+from value_localmenu import CURRENT,FIXED,NO_NAME,RECOVER
 
 from value_localized import units
 from value_incrementcontrol import read_value
@@ -85,8 +86,10 @@ def collect(t,z,d,terms,lag=0):
     if not m:return dw
     allow=requested(d,n,m)
     if lag:
-        q=d[BOTH];j=np.flatnonzero(q>=0)
-        allow.fill(False);allow[j,q[j]]=True
+        allow.fill(False)
+        for k in (BOTH,FIXED):
+            q=d[k];j=np.flatnonzero(q>=0)
+            allow[j,q[j]]=True
     train=combine(t)
     assert max(train['end'])<min(z['times'])
     history=locate(t,train);new=locate(t,z)
@@ -128,28 +131,35 @@ def paired(q,v,g):
 
 
 def run_one(t,z,d,g,k,late):
-    q=d[k]if k in ASSIGNED else d[WITHIN]if k==AUTO_SAMPLES else d[BOTH]
-    u=UNIFORM if k==TOTAL else ONLY if k==AUTO_ONLY else OUTCOMES.get(k,TWO)
-    h=common(late if k==DELAYED else g,u)
-    option=k if k in (REDACT,ALWAYS)else ALWAYS if k==RAW else BOTH
-    limit=paired(d[BOTH],d[WITHIN],g)if k in (SAME_SAMPLES,AUTO_SAMPLES)else None
+    prefix=CURRENT if k.startswith(CURRENT)else ''
+    label=k[len(prefix):]
+    main=d[prefix+BOTH]
+    alt=d[prefix+WITHIN]if label in (SAME_SAMPLES,AUTO_SAMPLES)else main
+    q=d[k]if k in ASSIGNED else alt if label==AUTO_SAMPLES else main
+    u=UNIFORM if k==TOTAL else ONLY if k==AUTO_ONLY else OUTCOMES.get(label,TWO)
+    h=common(late if label==DELAYED else g,u)
+    option=label if label in (REDACT,ALWAYS)else ALWAYS if label==RAW else BOTH
+    limit=paired(main,alt,g)if label in (SAME_SAMPLES,AUTO_SAMPLES)else None
     v,c,r=probe(z,q,h,h['a'],TOP,option,limit)
     for j in ('unit','metric','service','evidence','period'):r[j]=seen(q,h,j)
-    r['covered']=d['available']
+    axis=k if k in ASSIGNED else prefix+(WITHIN if label==AUTO_SAMPLES else BOTH)
+    r['covered']=(d['offered'][:,ASSIGNED.index(axis)]>0)if 'offered'in d else d['admitted'if prefix else 'available']
+    assert not np.any((q>=0)&~r['covered'])
     r['amended']=(v['pred']!=z['pred']).sum(0)
-    c.update(task=t,arm=k,words=0,proposed=int(d['available'].sum()),records=int(r['hits'].sum()),
+    c.update(task=t,arm=k,words=0,proposed=int(r['covered'].sum()),records=int(r['hits'].sum()),
         seen_not_used=int((r['seen']&~r['modified']).sum()),
         unique=len(np.unique(q[q>=0])),readings=int(r['hits'].sum())if option!=REDACT else 0,
         unchanged=int((v['step']==0).all(0).sum()))
     assert np.all(r['latest']<z['times'])
     assert not np.any((q<0)&r['modified'])
-    if k==REDACT:
+    if label==REDACT:
         for j in ('p','pred'):np.testing.assert_equal(v[j],z[j])
     return v,c,r
 
 
 def check(d,r):
     for k in (SAME,WITHIN,NEAR,SAMEQ,HALF,SINGLE,GAP,ALWAYS,REDACT,SAME_SAMPLES,AUTO_SAMPLES):
+        if k==NEAR and k not in r:continue
         np.testing.assert_equal(r[k]['untaken'],r[BOTH]['untaken'])
         if k!=SAME:
             for j in ('service','cost'):np.testing.assert_equal(r[k][j],r[BOTH][j])
@@ -157,7 +167,7 @@ def check(d,r):
         for j in ('q','hits','unit','evidence','period','metric','latest'):
             np.testing.assert_equal(r[k][j],r[BOTH][j])
     np.testing.assert_equal(r[SAMEQ]['metric'],r[BOTH]['metric'])
-    np.testing.assert_equal(r[NEAR]['unit'],r[BOTH]['unit'])
+    if NEAR in r:np.testing.assert_equal(r[NEAR]['unit'],r[BOTH]['unit'])
     np.testing.assert_equal(r[SAME_SAMPLES]['seen'],r[AUTO_SAMPLES]['seen'])
     assert (r[BOTH]['q']==d[BOTH]).all()
 
@@ -170,4 +180,6 @@ def resolve_all(t,z,d,terms):
         v,c,h=run_one(t,z,d,g,k,late)
         scores[k]=v;rows.append(c);traces[k]=h
     check(d,traces)
+    check({k[len(CURRENT):]:v for k,v in d.items()if k.startswith(CURRENT)},
+          {k[len(CURRENT):]:v for k,v in traces.items()if k.startswith(CURRENT)})
     return scores,rows,traces

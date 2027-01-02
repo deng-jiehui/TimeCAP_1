@@ -5395,6 +5395,32 @@ CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py expanded subject compute --
 bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py expanded subject embed --physical=0
 bash run.sh value_revising.py expanded subject finish
+# 追加的消融也要在第一次联合预约和评分前完成
+bash run.sh test_unanchored.py
+bash run.sh value_unanchored.py common instrument prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_unanchored.py common instrument compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_unanchored.py common instrument embed --physical=0
+bash run.sh value_unanchored.py common instrument finish
+bash run.sh value_unanchored.py common subject prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_unanchored.py common subject compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_unanchored.py common subject embed --physical=0
+bash run.sh value_unanchored.py common subject finish
+bash run.sh value_unanchored.py expanded instrument prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_unanchored.py expanded instrument compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_unanchored.py expanded instrument embed --physical=0
+bash run.sh value_unanchored.py expanded instrument finish
+bash run.sh value_unanchored.py expanded subject prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_unanchored.py expanded subject compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_unanchored.py expanded subject embed --physical=0
+bash run.sh value_unanchored.py expanded subject finish
 bash run.sh value_localmenu.py menu
 bash run.sh value_localtrial.py cal
 bash run.sh value_localtrial.py review
@@ -5403,3 +5429,11 @@ bash run.sh value_localtrial.py details
 ```
 
 站点、行业和已核对口径的周报这一批，选题 360 条独立提示，写词 586 条请求去重为 418 条。真实反馈 120 次选题看到 52 次 NEW，其中 36 次出现了已有字段的完整名称，12 次要求的是流感阳性率。沿用原命令语义，NEW 暂不作为命中。正反两个顺序下找到同一测量的有 20/60 个规划问题，最终定位同一对象的为 13/60。隐藏两步反馈时分别为 44/60、34/60。它们是可覆盖性诊断，不是成功率或 F1。在读校准期效果之前另检查能否不改写原回答，按目录核对 NEW 命令，防止将命令格式与实质检索能力混淆。
+
+### 封存联合预测前增加的两个误差来源检查
+
+原始选题的金融问题中，真实反馈组有 71/72 次在修订测量时提到初稿同一代码。为免前次选择直接限制本次选择，追加一组仅遮住第一次提问和当时返回项中的对象名称。两步都保留实际历史数字、原测量、资料说明、排序和开放搜索。第二步能看到本次改写的完整新问题，包括其中新主动写下的名称。只有一个可选对象时，目录也可能泄露身份。本操作检验初稿影响，不保证去除所有身份信息。
+
+另一处理保留每一条 NEW 原回答。仅当测量名与原字段、对象名或其原代码完整且唯一对应，只夹有语法连接词时才允许在本地找到候选。仍需写词和经过同样的拒绝机制。还有额外地点、条件或矛盾字段时不做近义补全。训练开始时的 52 条真实反馈 NEW，36 条包含已有字段名，只有 31 条能通过完整匹配（行业 23，站点 8）。不能把这些算作发现了新新闻。
+
+改动在任何联合预测或校准评分前确定。保留原来的主方法和全部比较，扩充为 73 个策略加历史对照，47 项直接比较统一校正，另有 34 项次要比较。除原两张四格表外，增加遮名加核对目录条件下的两张表，以及遮名、核对两个因素的四格。最后一张表中 topic 为遮名效应，language 为目录核对效应。共 15 个四格对比统一校正。所有方法使用同日同一强基线，完整与对照的订单先统一封存，只计算已获订阅的记录。技术层面，打标签的探索轨迹来自训练期，保存查询的原文和解析状态，实时读者只能访问已订阅的同档案测量。

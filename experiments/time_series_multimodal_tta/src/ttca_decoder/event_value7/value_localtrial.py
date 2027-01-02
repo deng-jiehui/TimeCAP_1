@@ -30,7 +30,7 @@ from value_localmenu import (TRIAL,ORDER,DUE,SLIPS,PAST,AHEADER,DISPUTED,ONE,SEC
       contents,consensus,menu,context,choose,match,pricing,decide,note,execute,orders)
 import value_localmenu
 
-from value_localread import resolve_all
+from value_localread import resolve_all,CURRENT,FIXED,NO_NAME,RECOVER
 import value_localread,value_wiretrial as prev
 from value_family import pairs,BASE
 from value_data import training
@@ -40,6 +40,9 @@ import value_factorials as factorial
 import value_pairs
 
 GROUPS={'feedback':(NEITHER,NO_TOPIC,NO_WORD,BOTH),'generation':(COST,EXTRA,AHEADER,BOTH)}
+GROUPS.update({'reviewed_feedback':tuple(CURRENT+k for k in GROUPS['feedback']),
+    'reviewed_generation':(COST,CURRENT+EXTRA,CURRENT+AHEADER,FIXED),
+    'mask_and_check':(BOTH,RECOVER+BOTH,NO_NAME+BOTH,FIXED)})
 MARGINS=len(GROUPS)*len(factorial.DIRECTIONS)
 ORIGINAL=factorial.cross
 
@@ -47,13 +50,20 @@ ORIGINAL=factorial.cross
 def primary():
     return [','.join([BOTH,PRIOR,PRIMARY,OPEN,SAME,WITHIN,SAMEQ,HALF,REDACT,COST,AHEADER,EXTRA,
          NEITHER,NO_TOPIC,NO_WORD,prev.LEGACY,prev.MIX,prev.INDEPENDENT,FORCE,ALWAYS]),
-         SAME_SAMPLES+','+AUTO_SAMPLES,AHEADER+','+COST,EXTRA+','+COST]
+         SAME_SAMPLES+','+AUTO_SAMPLES,AHEADER+','+COST,EXTRA+','+COST,
+         ','.join([FIXED,BOTH,RECOVER+BOTH,NO_NAME+BOTH,PRIOR,PRIMARY,OPEN,COST,prev.LEGACY,prev.MIX,
+             prev.INDEPENDENT,*[CURRENT+k for k in (SAME,WITHIN,SAMEQ,HALF,REDACT,AHEADER,EXTRA,
+                  NEITHER,NO_TOPIC,NO_WORD,FORCE,ALWAYS)]]),
+         CURRENT+SAME_SAMPLES+','+CURRENT+AUTO_SAMPLES,
+         CURRENT+AHEADER+','+COST,CURRENT+EXTRA+','+COST]
 
 
 def further():
     return [','.join([BOTH,DRAFT,ONE,SECONDARY,DISPUTED,AGREED,SHUFFLED,FLIPPED,TOTAL,AUTO_ONLY,
                          NEAR,RAW,MUST,EARLY_ONLY,LATE_ONLY,SUPPLY,POOL,SINGLE,GAP,DELAYED]),
-          ','.join([OPEN,PRIOR,PRIMARY,prev.LEGACY,prev.MIX]),','.join([COST,PRIMARY,OPEN])]
+          ','.join([OPEN,PRIOR,PRIMARY,prev.LEGACY,prev.MIX]),','.join([COST,PRIMARY,OPEN]),
+          ','.join([FIXED,*[CURRENT+k for k in (SHUFFLED,FLIPPED,MUST,SINGLE,GAP,DELAYED)],
+                 SUPPLY,TOTAL,AUTO_ONLY]) ]
 
 
 def setting(s):
@@ -116,7 +126,7 @@ def contrast():
     spec=dict(stage=CLOSE,trial=TRIAL,definition=sha(Path(__file__)),seed=SEED,seeds=list(SEEDS),
              cells={k:list(a)for k,a in GROUPS.items()},direct=[list(v)for v in effects],base=sha(mark(TRIAL,CLOSE)),
              costs=sha(PAST/CLOSE/'complete.json'),blocks=list(BLOCKS),replicas=REPS,
-             family='paired and six factorial contrasts adjusted separately. History for development only.',
+             family='paired and fifteen factorial contrasts adjusted separately. History for development only.',
              code=[sha(Path(v.__file__))for v in (value_localread,value_localmenu,factorial,value_pairs,evaluator)])
     stage=BASE/TRIAL/'factor';f=stage/'complete.json'
     if f.exists():

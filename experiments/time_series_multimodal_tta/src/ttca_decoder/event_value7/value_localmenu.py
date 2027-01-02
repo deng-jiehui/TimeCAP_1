@@ -22,7 +22,7 @@ import value_countertest,value_trials,value_localized,value_peerfeeds,value_purc
 from value_localpay import fit_path,USABLE,library,quotes
 from value_revising import (ORDERS,NOTHING,METER,TARGET,CYCLES,STATS,OUTSIDE,ALL,COST,
         key_,name,first,records,topics,ranked,PREVIOUS,finish)
-import value_localpay,value_revising,value_feedbackplan
+import value_localpay,value_revising,value_feedbackplan,value_unanchored as blind
 
 TRIAL='orderedinquiry'
 ORDER=BANK/'decisions'
@@ -35,7 +35,13 @@ DISPUTED='both_orders'
 ONE='one_order'
 SECONDARY='other_order'
 AGREED='aligned_initial'
-EFFECTS=(*ALL,AHEADER,DRAFT,DISPUTED,ONE,SECONDARY,AGREED)
+CURRENT='reviewed_'
+NO_NAME='unanchored_'
+RECOVER='literal_'
+VERSIONS={RECOVER:(blind.CARRY,'literal'),NO_NAME:(blind.HIDE,'strict'),CURRENT:(blind.HIDE,'literal')}
+FIXED=CURRENT+BOTH
+REROUTE=tuple(prefix+k for prefix in VERSIONS for k in (*SCHEME,AHEADER))
+EFFECTS=(*ALL,AHEADER,DRAFT,DISPUTED,ONE,SECONDARY,AGREED,*REROUTE)
 OPEN='automatic'
 SAME='same_day'
 WITHIN='same_archive'
@@ -50,7 +56,8 @@ EARLY_ONLY='original_services'
 LATE_ONLY='extended_services'
 SUPPLY='same_metric_list'
 POOL='matched_pool'
-ASSIGNED=(*EFFECTS,OPEN,SAME,WITHIN,SAMEQ,TOTAL,AUTO_ONLY,NEAR,RAW,FORCE,MUST,EARLY_ONLY,
+EXTRA_ORDERS=tuple(CURRENT+k for k in (SAME,WITHIN,SAMEQ,FORCE,MUST))
+ASSIGNED=(*EFFECTS,*EXTRA_ORDERS,OPEN,SAME,WITHIN,SAMEQ,TOTAL,AUTO_ONLY,NEAR,RAW,FORCE,MUST,EARLY_ONLY,
           LATE_ONLY,SUPPLY,POOL)
 HALF='all_records'
 SINGLE='one_record'
@@ -59,13 +66,15 @@ DELAYED='late'
 SAME_SAMPLES='same_fulfilled'
 AUTO_SAMPLES='auto_fulfilled'
 OUTCOMES={HALF:UNIFORM,SINGLE:ONLY,GAP:CONTRAST}
-ARMS=(*ASSIGNED,*OUTCOMES,ALWAYS,REDACT,DELAYED,SAME_SAMPLES,AUTO_SAMPLES)
+INSPECTIONS=tuple(CURRENT+k for k in (HALF,SINGLE,GAP,ALWAYS,REDACT,DELAYED,SAME_SAMPLES,AUTO_SAMPLES))
+ARMS=(*ASSIGNED,*INSPECTIONS,*OUTCOMES,ALWAYS,REDACT,DELAYED,SAME_SAMPLES,AUTO_SAMPLES)
 
 
 def schema(waves=WAVES):
     return dict(code=sha(Path(__file__)),seed=SEED,seeds=list(SEEDS),modes=list(EFFECTS),
         waves=list(waves),topics=[sha(name(w,s))for w in waves for s in CYCLES],
-        controls=[sha(folder(w)/'order.json')for w in waves],
+        controls=[sha(folder(w)/'order.json')for w in waves],hidden_version=sha(Path(blind.__file__)),
+        hidden=[sha(blind.product(w,s))for w in waves for s in CYCLES],
         model=[sha(fit_path(t,s)[0])for t in TASKS for w in waves for s in subjects(w,t)],
         parents=[sha(Path(m.__file__))for m in (value_localpay,value_revising,value_feedbackplan)])
 
@@ -112,13 +121,32 @@ def proposals(w):
     return output
 
 
+def alternatives(w):
+    h=blind.headings(w);d=blind.targets(w)
+    out=[]
+    for (t,i),r in first(w).items():
+        for prefix,(identity,rule) in VERSIONS.items():
+            for strategy in (*SCHEME,AHEADER):
+                a=SCHEME[strategy][0]if strategy!=AHEADER else PAID
+                qty=[h[t,i,side,a,identity]for side in ORDERS]
+                f=consensus([u['literal'if rule=='literal'else 'result']for u in qty])
+                if strategy==AHEADER:
+                    j=ranked(r,f,False)if f>=0 else NOTHING
+                else:j=consensus([d[t,i,side,strategy,identity][rule]for side in ORDERS])
+                if j>=0:assert memory(t,r['service'])[0]['terms'][j]['metric']==f
+                out.append(dict(t=t,wave=w,service=r['service'],slot=i,a=r['a'],b=r['b'],aim=r['reason'],
+                    arm=prefix+strategy,ids=[j]if j>=0 else [],original=r['answer'],metric=f))
+    return out
+
+
+@lru_cache(1)
 def menu():
     f=DUE;c=schema()
     if not f.exists():
         items={t:dict(terms=contents(t)[0],slots=[])for t in TASKS}
         locations={t:contents(t)[1]for t in TASKS}
         for w in WAVES:
-            for r in proposals(w):
+            for r in proposals(w)+alternatives(w):
                 t,s=r['t'],r['service']
                 o=locations[t]
                 slots=items[t]['slots']
@@ -186,37 +214,52 @@ def decide(t,z,d):
     n=len(z['times']);out={}
     terms=d['terms']
     if not terms:
-        return dict(ids=z['ids'],available=np.zeros(n,bool),proposed=np.zeros(n,int))|{
+        return dict(ids=z['ids'],available=np.zeros(n,bool),proposed=np.zeros(n,int),
+                    admitted=np.zeros(n,bool),choices=np.zeros(n,int),offered=np.zeros((n,len(ASSIGNED)),int))|{
                     k:np.full(n,-1,int)for k in ASSIGNED}
     c=pricing(t,z,terms);p=c[TWO];backup=c[FORCE]
     assert p.shape==(n,len(terms))
     ck=context(z,d)
     all_=np.ones_like(p,bool)
-    for k,a in ck.items():out[k]=choose(p,a)
-    allowed=ck[BOTH];q=out[BOTH];day=(q>=0)[:,None]
-    out[OPEN]=choose(p,all_)
-    out[TOTAL]=choose(c[UNIFORM],all_)
-    out[AUTO_ONLY]=choose(c[ONLY],all_)
-    out[RAW]=choose(c[RAW],allowed)
-    out[FORCE]=choose(p,allowed,backup)
-    out[MUST]=np.where(allowed.any(1),out[FORCE],choose(p,all_,backup))
-    # More permissive registered menu, including scenarios absent in the current batch.
+    for k in EFFECTS:out[k]=choose(p,ck[k])
+    for k in (OPEN,TOTAL,AUTO_ONLY):ck[k]=all_
+    allowed=ck[BOTH];q=out[BOTH]
+    ck[RAW]=allowed
+    # A fixed proposal union is known before deployment. Never pull options from future dates.
     pool=np.zeros(len(terms),bool)
     for r in d['slots']:
         if r['arm']==BOTH:pool[r['options']]=True
-    out[POOL]=choose(p,all_&pool)
-    out[SAME]=choose(p,all_&day)
+    ck[POOL]=all_&pool
     for wave,k in ((WAVE,EARLY_ONLY),(APPEND,LATE_ONLY)):
-        out[k]=choose(p,allowed&np.array([r['wave']==wave for r in terms]))
-    for k,attrs in ((WITHIN,['service']),(SAMEQ,['service','metric']),(NEAR,['service','unit'])):
-        out[k]=choose(p,match(d,q,attrs))
+        ck[k]=allowed&np.array([r['wave']==wave for r in terms])
+    ck[NEAR]=match(d,q,['service','unit'])
     eligible_=np.zeros_like(p,bool)
     for j in np.flatnonzero(pool):
         eligible_|=match(d,np.where(allowed[:,j],j,NOTHING),['service','metric'])
-    out[SUPPLY]=choose(p,eligible_)
-    for k in (SAME,WITHIN,SAMEQ,NEAR):np.testing.assert_equal(out[k]>=0,q>=0)
+    ck[SUPPLY]=eligible_
+    for prefix in ('',CURRENT):
+        chosen=out[prefix+BOTH];use=ck[prefix+BOTH]
+        ck[prefix+SAME]=all_&(chosen>=0)[:,None]
+        ck[prefix+FORCE]=use
+        ck[prefix+MUST]=use|(~use.any(1))[:,None]
+        for k,attrs in ((WITHIN,['service']),(SAMEQ,['service','metric'])):
+            ck[prefix+k]=match(d,chosen,attrs)
+    assert set(ASSIGNED)==set(ck)
+    for k in ASSIGNED:
+        if k in out:continue
+        mode={TOTAL:UNIFORM,AUTO_ONLY:ONLY,RAW:RAW}.get(k,TWO)
+        forced=k in (FORCE,MUST,CURRENT+FORCE,CURRENT+MUST)
+        out[k]=choose(c[mode],ck[k],backup if forced else None)
+    for prefix in ('',CURRENT):
+        for k in (SAME,WITHIN,SAMEQ):
+            np.testing.assert_equal(out[prefix+k]>=0,out[prefix+BOTH]>=0)
+    np.testing.assert_equal(out[NEAR]>=0,q>=0)
     assert set(out)==set(ASSIGNED)and np.all(~(q>=0)|(out[OPEN]>=0))
-    return dict(ids=z['ids'],available=allowed.any(1),proposed=allowed.sum(1))|out
+    use=ck[FIXED]
+    return dict(ids=z['ids'],available=allowed.any(1),proposed=allowed.sum(1),
+                admitted=use.any(1),choices=use.sum(1),
+                offered=np.column_stack([ck[k].sum(1)for k in ASSIGNED]))|out
+
 
 
 def spec(s):
@@ -243,7 +286,8 @@ def execute(s):
                 for k in ASSIGNED:
                     q=d[k];ids=q[q>=0]
                     r.append(dict(task=t,arm=k,booked=len(ids),n=len(q),terms=len(set(ids)),
-                              proposed=int(d['available'].sum()),options=int(d['proposed'].sum())))
+                              proposed=int((d['offered'][:,ASSIGNED.index(k)]>0).sum()),
+                              options=int(d['offered'][:,ASSIGNED.index(k)].sum())))
                 write_file(p,d);publish(g,dict(cfg=cfg,rows=r,file=sha(p)))
             h=read(g)
             assert cfg==h['cfg']and h['file']==sha(p)
