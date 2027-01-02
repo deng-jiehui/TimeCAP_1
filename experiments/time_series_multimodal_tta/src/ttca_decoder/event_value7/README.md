@@ -6500,3 +6500,27 @@ bash run.sh test_meetingtext.py
 bash run.sh test_meetingverify.py
 bash run.sh test_meetinggap.py
 ```
+
+### 对同一问题表做四份档案回放
+
+一个提案由原方法发出之后保持不变。三个自动问题和各自主问题在同一时钟下分别得到四份候选池。仍然只给最相似的一段。四组依次为原始组合、仅补录、仅扩至七日、扩至七日并补录。保留第一份结果和余弦值，只在新增部分有更高分时替换，等分优先旧资料。已有检索片段和已阅读提示全部复用。加进来的旧资料仍须通过相同预测时点的来源许可、撤销或过期限制和正文核验，重复片段按最新合法版本保留。补录文件的候选按自身版次约束。阅读截取最多 880 字符。检索文字、相似度、候选条数、正文来源、是否付费和最终预测变化分别结算。
+
+- 两个拟合阶段涉及额外旧档案 2,077 份，它们有 43,948 个片段，其中 5,313 个需要在此阶段追加向量索引。另有 73 份补录公告及时进入至少一个可查询时钟，共 12,546 个片段。向量数据库继续按内容去重。其余 57 份没有进入这批训练时钟，不能将 130 都算作可使用的新信息。
+- 原有四种反馈输入不随资料库变动。固定原来的核对量、下单时点与读数模型，所有变化来自候选范围和实际交付。该对照检验新资料能否帮助既定提问，不能检验模型读到新经验后会怎样重新选题。1,397 项测试通过。以下为执行顺序。索引和阅读的完成需另核实。
+
+```bash
+bash run.sh value_meetingbook.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_meetingbook.py encode --physical=0
+bash run.sh value_meetingrank.py source
+bash run.sh value_meetingrank.py cost
+bash run.sh value_meetingread.py inspect source
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_meetingread.py read source --physical=1
+bash run.sh value_meetingread.py inspect cost
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_meetingread.py read cost --physical=1
+bash run.sh test_meetingbook.py
+bash run.sh test_meetingrank.py
+bash run.sh test_meetingread.py
+```
