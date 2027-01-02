@@ -3883,3 +3883,25 @@ CUDA_VISIBLE_DEVICES=2 bash run.sh value_setwords.py write --physical=0
 bash run.sh value_setwords.py seal
 bash run.sh test_setquery.py
 ```
+
+### 把早期表现交还给提问者
+
+第一轮可通过无歧义的表面语法转换恢复 15 次。仅处理指示函数的平均数、额外常数 1 和最外层括号等值写法，不猜漏字和字段。52 次有可执行问题，按任务去重为 32 条。另按每项任务最早一段的词频和测量分位点构建机械问题，包括词频、阈值、均值、极值和离散程度，共用 1903 条去重记录。已生成的每条查询只重放一次并存储，早期共有 946 个已结算时点提供回报。
+
+三组第二轮都看到同一题目的初版和最多四个同来源例子，均能看见返回覆盖、是否有足够历史计算修正、读数分位数。第一组给出每个问题的实际概率损失改善与改对、改错数。第二组隐藏这三类显式得失。第三组在各自的资料来源内循环错配得失，不移动问题、覆盖和分位数。例子先按可用性过滤再固定种子抽样。能否估算修正间接受历史影响，隐藏组仅消融显式结果。每个条件都可以拒绝提问。没有改变 9B 参数，属于使用历史结果修订问题。
+
+给同一选题另做一个直接翻译对照，使用本地 Qwen3-Embedding-0.6B 在同一服务的机械问题中选最相似的一条。它不执行 9B 写出的查询。方向与缩放只由早期历史决定。然后在更晚的拟合时点上重放，实验账本记录有效读数、可用于调整、实际采纳和翻转，拟合样本不能重复当作独立检验。所有重放都要满足该批之前的最后结算时间严格早于本批首个查询时间。不得将探查全部问题的训练预算写成部署成本。
+
+```bash
+bash run.sh value_sethistory.py
+bash run.sh value_setrevise.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_setrevise.py topic --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_setrevise.py write --physical=0
+bash run.sh value_setrevise.py seal
+bash run.sh value_setledger.py prefix
+bash run.sh value_setledger.py forward
+bash run.sh value_setdirect.py build
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_setdirect.py encode --physical=0
+bash run.sh value_setdirect.py pair
+bash run.sh test_sethistory.py
+```
