@@ -6058,7 +6058,8 @@ bash run.sh test_linevalue.py
 
 ```bash
 bash run.sh value_daydraft.py prepare
-bash run.sh value_daydraft.py compute
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daydraft.py compute --physical=1
 bash run.sh value_daydraft.py finish
 bash run.sh value_daylookup.py preset source prepare
 bash ../event_replay7/ready_gpu.sh 0 2
@@ -6068,11 +6069,58 @@ bash run.sh value_daylookup.py preset source inspect
 bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_daylookup.py preset source read --physical=0
 bash run.sh value_daylookup.py open source prepare
-bash run.sh value_daylookup.py open source encode
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylookup.py open source encode --physical=1
 bash run.sh value_daylookup.py open source search
 bash run.sh value_daylookup.py open source inspect
-bash run.sh value_daylookup.py open source read
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylookup.py open source read --physical=1
 bash run.sh value_dayanswer.py preset
 bash run.sh value_dayanswer.py open
 bash run.sh test_dayanswer.py
+```
+
+### 把历史选题、返回和实际回报交给下一次提问
+
+A 和 B 合计 1,572 个候选的首次起草中 1,386 个给出两部分，186 个主题和搜索短句相同，0 个明确拒绝。在休斯敦 348 条中完全相同的草稿有 285 条，日经 140 条两部分均有效的草稿仅出现 1 个主题，不能仅按生成次数统计多样性。常规单独问题在 B 的 175 个纽约时点有 132 个直接读数，在标普及日经的各 114 个时点仅有 4 和 1 个。读数仅代表模型判为有方向，未验证正确率。
+
+1. 保存 B 中每次提案、返回正文片段、阅读结论、相对原概率的半 Brier 损失减少量、净改对数和已经到期的结局。后面的时点先按原预测分布和常规摘要相似度取两个近邻，优先取不同主题。选近邻时看不到奖励大小。直接重用过去最相似有效提案也作为单独对照。
+2. 对每个合资格时点各请同一个 9B 起草两次。两边看到的较早两次尝试及片段一致。一边额外看到真实回报和较早的结局，另一边将二者隐藏。因此该对照检验联合反馈。这里没有更新 9B 参数。每个提案可明确停止。把两段相同的提案仅执行一次的做法单列，不作为主方法。主题与短句的删减实验采用同一组生成结果。
+3. C1、C2 记录全部候选的真实回报，用于训练事先是否购买、事后是否保留的策略。校准段和尾段仅准备常规查询向量来匹配 B 的历史案例。校准和后段对外部材料的执行单必须单独先锁定。对照所用的两个物理卡仅限 RTX 3090，命令可按资源分开运行。1,307 项单元测试通过，以下含待执行步骤。
+
+```bash
+bash run.sh value_daylookup.py preset cost prepare
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylookup.py preset cost encode --physical=1
+bash run.sh value_daylookup.py preset cal prepare
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylookup.py preset cal encode --physical=1
+bash run.sh value_daylookup.py preset review prepare
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylookup.py preset review encode --physical=1
+bash run.sh value_daylookup.py preset cost search
+bash run.sh value_daylookup.py preset cost inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daylookup.py preset cost read --physical=0
+bash run.sh value_daylessons.py build
+bash run.sh value_daylessons.py cost prepare
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylessons.py cost compute --physical=1
+bash run.sh value_daylessons.py cost finish
+bash run.sh value_daylessons.py cal prepare
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylessons.py cal compute --physical=1
+bash run.sh value_daylessons.py cal finish
+bash run.sh value_daylessons.py review prepare
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylessons.py review compute --physical=1
+bash run.sh value_daylessons.py review finish
+bash run.sh value_daychoices.py teaching cost prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daychoices.py teaching cost encode --physical=0
+bash run.sh value_daychoices.py teaching cost search
+bash run.sh value_daychoices.py teaching cost inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daychoices.py teaching cost read --physical=0
+bash run.sh test_daylessons.py
 ```
