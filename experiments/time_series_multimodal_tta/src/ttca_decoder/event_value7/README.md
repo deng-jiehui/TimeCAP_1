@@ -3490,3 +3490,19 @@ gpu 0 value_incrementevolve.py cal keyword
 bash run.sh value_incrementevolve.py cal seal
 gpu 0 value_incrementevolve.py cal embed
 ```
+
+### 增量提问预登记
+
+在看本轮返回量之前，主比较固定为两阶段学习后再改写 `true_words`。沿用 7 个任务全部 1,067 个校准样本，只对预先能改变分类且有两段历史支持的量的时点提问。保留日常信息和强自动背景。与自动背景、既有双重查证、同日自动按价格、同日以任务句查档、不限制日期的两种自动、第一个提案、遮掉反馈、反转反馈、停搜改为自动补位、解除历史收益要求、用日常背景重新计价等比较。无须购买的日期保留原预测。共同下单样本由四格提案同时合格来确定，仍在全样本上评估。
+
+- 实际采用读数时，以当时概率最高类别为参照分方向，用两段已结算的历史计算每个观测量每个方向一个 0 到 1 的最小二乘系数，少于 12 次可用响应时保持原预测。设历史候选变动为 d，系数分子为 d 与真实类别指示减先验概率的内积之和，分母为 d 平方和，均在三个训练种子上平均。系数在下单文件内锁定，算概率时严查所有无读数、零修正的样本与原预测逐位相同。
+- 遮蔽保留请求、日期、选中项、命中状态，去掉读数并关闭对应的概率增量。它按构造等于强自动背景，不能把它当作第二次独立验证。延迟取严格更早的上一个截止时刻，同一截止时间的不同样本不能互相替代。强制采用设方向系数为 1。若没有发生主动停搜，停搜补位与主组完全相同，在这种情况下不可能识别放弃的贡献。
+- 配对检验主组 26 项。按时段一起重采样，按任务和种子取均值，使用块长 8 并列 4 和 16 敏感性，给出校正区间与精确 McNemar。四格分解独立成组，按另一因素两个水平平均选题和关键词效应，单列总差和交互。只在训练期筛查，不能消除历轮选择的影响。
+
+```bash
+bash run.sh value_incrementorder.py cal
+bash run.sh value_incrementbook.py cal
+bash run.sh value_incrementcontrol.py cal
+bash run.sh value_incrementcontrol.py components
+bash run.sh value_incrementcontrol.py inference
+```
