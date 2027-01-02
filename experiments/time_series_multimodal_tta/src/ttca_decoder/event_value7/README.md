@@ -4594,3 +4594,76 @@ bash run.sh value_directreport.py
 bash run.sh value_recordpanel.py
 bash run.sh value_crossforecast.py
 ```
+
+### 自主核实一个事件，如何分开检验选题与检索
+
+1. 选择能解释旧预测失误的核验对象和事件。最早可用的训练期上，先扣除已知基础概率能解释的事件变化，再与两类预测的残差之差算相关。发给 9B 的反馈按真实、隐藏、在有数据的项间轮换三种处理。对每一个核验目标，写词者只能看到各资料以往对该外部事件的概率均方误差相对历史频率的变化，以及覆盖数。写词者看不到目标类别的历史对错。这里是把训练经历用于修改查询及学习执行规则，没有更新 9B 权重。
+2. 第一遍产生 180 条不同的自由选题，真实反馈下 60 个有 59 个问题。未明确写出对象的 6 个都在问美联储公告，其中 4 次询问会议纪要。不能把它们自动映射成基金波动。先保留旧搜索，再把检索工具实际能支持的事件交回模型，请它确认、改问或放弃。新选题回执只接受真实列出的核验对象和事件。真实组接受 50 次，其中 33 次与初次解释的对象或事件不同，6 次仍选不可用项，4 次拒绝。美联储的 6 次都改成了基金类问题。隐藏组接受 16 次。初稿隐藏组另有 24 次以整句表示放弃，按原格式计解析失败。
+3. 自由写词只在已确认的事件上进行。三类反馈之外，另给 9B 和统计选题者同一个自动对照。按较早历史的相关绝对值乘样本量平方根给核验目标排序，同一对类别两种方向各取三个候选。自动查找按早期对该事件的概率收益选择报告。9B 为这些目标及它自己的目标写词，261 个不同提示只新增 192 个。搜索以指名的精确代码优先，剩余用本地相同向量模型按语义排序，最多三条满足历史条件的匹配。另去掉显式代码、只用题目原文、只按首个命中执行。返回条目数不足时保留缺口。
+4. 首次请模型确认候选字母，213 条不同提示全部回复停止，保留零结果。为每项加上实际字段和类型，再让模型按报告代码确认。229 个位置对应 127 条不同提示，156 次拒绝，39 次只报代码，34 次复制整行或以完整字段结束的唯一前缀，严格匹配方可恢复。完整组 60 个位置中 28 个有词和候选，20 次拒绝，4 次只报代码，4 次复制，最终有 6 种不同组合。拒绝不会被自动替换。只收单个代码时宏 F1 为 77.242%。检索消融涉及生成用词、选中实体和停搜，不能单独当作自然语言措辞的效果。
+5. 过去事件能解释哪类原预测残差，用当时已成熟的事件标签拟合。读到新资料之后只用相对旧频率的外部事件估计，去掉基础预测可解释部分。以前的外部预报和核验结果去除该部分后，以最小二乘估计可采信程度，限制在 0 至 1。对数变化限制在 ln(2) 内。随后另用每批之前的记录学习按方向保留或采用、是否值得查询。与直接用各报告的历史风险拟合目标修正作对照。从无到有的虚拟事件、当期真实事件结果和未来标签均不交给模型。共有 12,403 种有训练历史支持的组合，自动策略可用全部。两个预测目标共用市场资料，但目标收益分开计算。
+6. 冻结查询日程，再生成校准预测。保留无记录、未使用、没有资格或没有提案的所有时点。除了独立方案，逐日期配对请求、收到的报告数和底层记录数。再分别保持服务类型、报告来源、核验目标不变。两组四格分别衡量历史反馈和决策方式，六个主效应或交互项作组内校正。第一轮程序需要在发出选择提示前生成签名回执，顺序已列入下面的复现命令。只读取缓存，不重复付费推理。
+
+| 训练期校准，七项等权 | 新请求 | 宏 F1 % | 全自主减对照，百分点 | 23 项校正区间 |
+|---|---:|---:|---:|---:|
+| 9B 选题、查找、确认 | 56 | 77.192 ± 0.823 | — | — |
+| 固定常规 | 0 | 75.812 | +1.380 | −0.122 至 +3.363 |
+| 强自动基础或遮蔽新内容 | 0 或 56 | 77.242 | −0.050 | −0.185 至 0.000 |
+| 自动查所有候选择一 | 369 | 77.498 | −0.307 | −1.215 至 +0.728 |
+| 同一天同样交付自动检索 | 56 | 77.217 | −0.025 | −0.176 至 +0.109 |
+| 统计选题、统计查找 | 249 | 77.259 | −0.067 | −0.410 至 +0.375 |
+| 9B 选题、统计查找 | 194 | 77.126 | +0.066 | −0.240 至 +0.420 |
+| 统计选题、9B 查找 | 103 | 77.236 | −0.045 | −0.556 至 +0.500 |
+
+- 两种顺序取平均，相对统计方案，9B 选题 −0.089 个百分点，校正区间 −0.413 至 +0.258。生成搜索词并选择结果 +0.022，区间 −0.298 至 +0.351。交互 +0.088。换成四格都由 9B 提案，分别隐藏选题、查找、两者反馈为 77.275、77.242、77.400。两份反馈的主效应是 −0.121、−0.088，校正区间 −0.338 至 +0.076、−0.252 至 +0.029。各自可以决定是否查，购买日程不同。
+- 自主只在休斯敦买 56 次，1 次缺失，55 次同一对象，全部采用，2 个日期有种子改类，相对强自动多数票净变化为 0。保持检索预算的自动组 55 次交付均为不同对象。新实况与跨对象信息都未进入自主最终查询。独立自动中 366 次交付有 364 次跨对象，77.498 对直接学习的 76.460，差 +1.038，24 项校正区间 −0.094 至 +2.209，改对 24、改错 5，精确 p 约 0.0005。独立自动比强自动 +0.256，校正区间 −0.773 至 +1.172。两种独立自动的订单及交付不同。
+- 接上早先的两类搜索组合，78.140 → 78.115 ± 0.583，新增 −0.025，校正区间 −0.127 至 0。保持前两轮不变，末轮改同预算自动差 0.000，区间 −0.123 至 +0.126。全部 968 次查询下相对固定常规 +2.303，相对强自动 +0.873，相对同请求自动 +0.838，后者区间 −0.034 至 +1.769。再将前期材料也截齐，77.980 对 77.313，差 +0.666，区间 −0.195 至 +1.600。未达到稳定增益标准。结果在 `paired_sources/cross_report`、`diagnosis/contrast/{crossreport,crossintegration}`。
+
+```bash
+bash run.sh test_crosssearch.py
+bash run.sh test_crossdelivery.py
+bash run.sh value_crosscredit.py
+bash run.sh value_crossproposal.py prepare
+# 每次实际加载模型前均应确认物理 0 空闲，且是 RTX 3090。逻辑 2 映射物理 0。
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossproposal.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossproposal.py topic_vectors --physical=0
+bash run.sh value_crossproposal.py terms
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossproposal.py phrase --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossproposal.py vectors --physical=0
+bash run.sh value_crossproposal.py finish
+bash run.sh value_crossledger.py
+bash run.sh value_crossconfirm.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossconfirm.py subject --physical=0
+bash run.sh value_crossconfirm.py terms
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossconfirm.py phrase --physical=0
+bash run.sh value_crosssearch.py inputs
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crosssearch.py embed --physical=0
+bash run.sh value_crossreturns.py
+bash run.sh value_crosssearch.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crosssearch.py select --physical=0
+bash run.sh value_crosssearch.py finish
+bash run.sh value_crossbind.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_crossbind.py choose --physical=0
+bash run.sh value_crossbind.py finish
+bash run.sh value_crossdecode.py
+bash run.sh value_crossoptions.py prepare
+bash run.sh value_crossoptions.py cal
+bash run.sh value_crossevaluate.py cal
+bash run.sh value_crossfactor.py
+bash run.sh value_crossevaluate.py details
+bash run.sh value_crossmerge.py cal
+bash run.sh value_crossmerge.py compare
+```
+
+### 原始提问中的央行会议纪要
+
+核对既有官方发布通知和新闻目录的日期、时间与时区，只取通知中明确指向官方站点的会议纪要附件。例如[2020 年 3 月会议纪要的发布通知](https://www.federalreserve.gov/newsevents/pressreleases/monetary20200408a.htm)及其[正文](https://www.federalreserve.gov/monetarypolicy/fomcminutes20200315.htm)。2019 年初至 2022 年 1 月 6 日已存的 25 条通知对应 25 份附件，465 页均有可提取正文，规范化后 2,004,604 个字符。PDF 和逐页正文仅保存在本地。时间取发布通知、PDF 创建与修改、服务器修改四者最晚，再留一天。对较早的版本只能凭这些线索保守估计。2020 年 6 月会议的文件在同年 10 月修改，不向 7 月的模型显示这版内容。
+
+只计发布后 30 天内、符合时钟的最新会议纪要。两项市场任务各有 445 个前段日期，其中 266 个日期可查到 14 份。校准 148 个中 97 个日期可查到 6 份，额外延迟七天后为 73 个。覆盖日不是独立文件数。这里只是针对真实查询补齐正文，尚未记入上述准确率。
+
+```bash
+bash run.sh value_minutesfile.py list
+bash run.sh value_minutesfile.py fetch
+bash run.sh value_minutesfile.py verify
+bash run.sh value_minutespages.py
+```
