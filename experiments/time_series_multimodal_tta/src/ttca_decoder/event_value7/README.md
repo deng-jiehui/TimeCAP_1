@@ -5276,3 +5276,20 @@ bash run.sh value_relationcheck.py
 bash run.sh test_transferaudit.py
 bash run.sh value_transferaudit.py
 ```
+
+### 补充有明确地域和时效的原始分区公告
+
+按最近一轮调查的问题，区分站点、覆盖范围和区域条件。逐期获取 [IEM 历史档案](https://mesonet.agron.iastate.edu/request/afos.phtml) 的整份区域预报矩阵，保存未修改的八位字节、请求参数、内容摘要和每一地区原段。地域码沿用当时的预报区，纽约曼哈顿 NYZ072、旧金山 CAZ006、休斯敦市对应当年的哈里斯县 TXZ213。尤其不能按单词 HOUSTON 直接选择 TXZ163。参考[美国气象局 2012 年的区域说明](https://www.weather.gov/media/notification/pdfs/scn12-31hgx_zone.pdf)和[后续调整](https://www.weather.gov/media/notification/pdfs/scn18-15hgx_zones.pdf)。地域范围依然可能与市界和点观测不同。
+
+对三个发布机构使用同一套 [AFM 规范](https://www.weather.gov/media/notification/dir/AFM_Specifications.pdf)，将归档时间、报头、签发和地区行的最晚时刻另加 30 分钟。时间不一致超过两小时、错报头、重复行或无法对齐时段均拒绝。前 60 小时三小时表里的天气类型是各时刻的快照，十二小时的降水概率和累计量按结束时刻记录，不能当同一小时的概率。保存全量原文，索引只解析三小时步长的部分。缺报保留查询回执，未从邻近地区补齐。原档案不能保证真实送达时刻。第一批 14 天抽查得到 49 份休斯敦地区和 149 份纽约地区公报，旧金山返回空档。获取过程没有读取预测标签。
+
+```bash
+bash run.sh test_zonebook.py
+bash run.sh test_zoneeditions.py
+bash run.sh value_zonebook.py --sample
+bash run.sh value_zoneeditions.py audit
+bash run.sh value_zonebook.py
+bash run.sh value_zoneeditions.py build
+```
+
+归档和解码按已有回执继续。可以用 `--offline` 验证本地原件，归档过程中可用 `value_zoneeditions.py arrived` 只处理已收到部分。完整归档及解码两份清单都核对后才能做全量检索。
