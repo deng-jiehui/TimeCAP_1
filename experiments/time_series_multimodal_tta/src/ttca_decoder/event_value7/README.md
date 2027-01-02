@@ -4308,3 +4308,51 @@ bash run.sh test_clockreader.py
 bash run.sh value_clockreader.py cal
 bash run.sh value_clockreader.py compare
 ```
+
+### 从选公告到查具体一段，分开反馈并核验真实事件
+
+[Do Your Own Research](https://arxiv.org/abs/2610.01955)、[AlphaBet](https://arxiv.org/abs/2610.22684) 和 [Forecast-Dojo](https://arxiv.org/abs/2609.28876) 已研究有时间边界的检索与预测训练。这里诊断模型改题和换词各自能否在相同发布记录中找到可以改进预测的片段。不能仅凭向模型传回分数主张新颖性。
+
+- 复用同一正文索引和本地 Qwen3 向量。每份有至少两段不同正文的材料，去掉文内完全重复片段后以平均向量匹配选题。对选中的公告，再按第二个问题取最接近的一段，并取最接近文内平均向量的真实段落作参照。每次计两段，若重合仍照计并保持原预测。先验证其中每段都在该日期的可见列表中。第一段拟合、第二段拟合和校准段分别有 6,415、4,923、10,552 份可选文档，跨时段可能重复。文档级检索、摘要及其他各阶段的成本另计。
+- 同一判读器只使用两段向量差的单位方向，从原概率不能解释的部分拟合有正则的多分类修正，岭惩罚为 1，采用类别中心化子空间上平均信息量的近似。按每个日期的不同非零方向等权分配，去除重复提案。每类对数变化至多 ln(2)。正文或典型段落单独学习作为对照。每批最多 16 个时点，仅用开始前已经结算的记录。拒收后精确保持原概率。
+- 9B 有 60 个提问位置，先选题，后写文内定位词，允许在任一阶段停止。首轮 53 个题目、39 条有效查询。按是否用原预测问题替代主题及是否替代文内关键词构成四格。把前推的概率损失差和净纠正数按两种替换顺序各占一半分给两步。再把真实的旧材料对和各阶段反馈交给模型，可保留、改写或放弃。隐藏和反转反馈均保留相同示例与顺序，例子按差值筛选，因此隐藏组仍见到了有差异的例子。复用相同提示，第二轮有 144 个不同的选题提示、179 个不同的写词提示。显示两类、隐藏选题、隐藏写词、两者均隐藏、反转选题、反转写词，依次得到 33、33、28、24、33、29 条可执行查询。两次都没有得到日经的有效完整提案。初稿与改写使用相同模型及解码参数，没有更新 9B 权重。
+- 在后续拟合段再训练不搜索和保留原预测。四格比较使用相同的无额外筛选规则。主组还要求同一公告内，比直接用原预测问题查正文有更好的概率收益，净改对不减少。先存所有请求，再查校准材料。匹配自动沿用相同日期和返回段数，原问题自动组也可用按历史误差统计的词。同一读者对照再锁住主组的采纳权重。查阅正文的字数并不完全一致。
+
+| 1,067 条训练期校准样本 | 追加请求 | 宏 F1 | 主组减对照，百分点 | 组内校正区间 | 改对 / 改错 | 精确 p |
+|---|---:|---:|---:|---:|---:|---:|
+| 双反馈 | 29 | 77.268 ± 0.761 | — | — | — | — |
+| 固定常规 | 0 | 75.812 | +1.456 | −0.059 至 +3.401 | 17 / 14 | 0.720 |
+| 强自动 | 0 | 77.242 | +0.025 | 0 至 +0.122 | 0 / 0 | 1 |
+| 独立确定请求的自动组 | 173 | 77.015 | +0.253 | −0.325 至 +1.146 | 4 / 1 | 0.375 |
+| 同日自动 | 29 | 77.122 | +0.146 | −0.324 至 +0.620 | 2 / 1 | 1 |
+| 同文档用原预测问题查找 | 29 | 77.268 | 0 | 0 至 0 | 0 / 0 | 1 |
+| 最初草案 | 58 | 77.308 | −0.041 | −0.218 至 +0.082 | 1 / 1 | 1 |
+| 强制查询可执行草案 | 877 | 77.191 | +0.077 | −0.093 至 +0.310 | 2 / 0 | 0.5 |
+
+七项等权，训练种子分别得 76.924、78.140、76.739。只有最后一个种子比强自动多 0.076。主组曲线下面积 86.231，29 次请求均返回，4 次片段重合，另有 11 次未改概率，14 次改变概率，仅 1 处有种子改类。两项反馈的平均贡献分别为 +0.020（校正区间 0 至 +0.082）、0（0 至 0），交互 0。更换同篇查询有 21 处返回不同段落，宏 F1 仍相同。主组两段合计 7,527 字符，同篇原问题组 7,065 字符，同日自动组 6,667 字符。强制查询比同样 877 次的自动组高 0.605，区间 −0.228 至 +1.677，强制查询自身比强自动低 0.052。结果不能证明主动写词带来稳定收益。详细对比在 `diagnosis/contrast/publicationcontrol` 和 `passage_control/predictions/cal`。
+
+事后核查本轮购买的一个具体问题，不向任何任务的决策器传回结果。休斯敦 27 次都想查世界时 18 点后新发的山洪警报。20 份危险天气展望、6 份区域讨论和 1 份分区预报，3 个所选片段含 flash flood，均不含完整的 flash flood warning。另从本地最初发布记录核对，当地所属县或分区、签发机构和时间都符合的有 2 条，按原始打印时段没有一条延续到预测开始。不能据此断言实际没有警报，或把临近材料当成已经证实的警报。阳性率有 2 次询问，均未更改概率。记录见 `passage_control/predictions/audit`。同一训练校准期已经用于多轮研发，没有独立性。
+
+```bash
+bash run.sh test_passagecredit.py
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairedask.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairedask.py phrase --physical=0
+bash run.sh value_pairedask.py list
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairedask.py embed --physical=0
+bash run.sh value_publicationindex.py early fit cal
+bash run.sh value_passagecredit.py
+bash run.sh test_passagerevise.py
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_passagerevise.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_passagerevise.py phrase --physical=0
+bash run.sh value_passagerevise.py list
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_passagerevise.py embed --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_publicationplan.py embed --physical=0
+bash run.sh value_publicationplan.py prepare
+bash run.sh value_publicationlearn.py
+bash run.sh test_publicationtrial.py
+bash run.sh value_publicationorders.py cal
+bash run.sh value_publicationtrial.py cal
+bash run.sh value_publicationfactor.py
+bash run.sh value_publicationtrial.py details
+bash run.sh value_publicationaudit.py
+```
