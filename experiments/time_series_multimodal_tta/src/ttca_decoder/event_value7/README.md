@@ -3295,3 +3295,44 @@ bash run.sh value_verticals.py
 bash run.sh value_pointshelf.py
 bash run.sh value_boundarycards.py
 ```
+
+### 把问题从查找出版物缩小到一次要核实的事实
+
+原来按整条记录读，平均所有站点时，纽约在拟合后段 234 个时点相对常规宏 F1 低 0.46 个百分点，拉瓜迪亚机场单站高 1.17 个点。按同样读法，旧金山全站平均高 0.21 个点、休斯敦低 1.23 个点。单站例子来自事后排查，不能据此挑站。检查每个位置与实际字段能否对同一预测产生独立作用。金融成交时钟下，期权两个方向的差只表示同期相对价差，不能代替日经行情。
+
+- 拟合前段先留 2/5 建立查询索引，并启动预测。其余时点每 16 个更新一次，不拆同一截止时间。每批读取严格早于批首结算的记录。用历史经验分布转换字段，去掉已有概率、时段、时效和记录范围能解释的部分，用剩余量拟合分类概率的误差。对每个量都与同刻原预测比较，一天多条记录时当日权重合计一。该读法看不到是谁发的查询。另保留整份读、单个机构读、仅元数据三种读数。参数和读数明细分别在 `threshold_records/read` 下保存。
+- 索引以更早可见的种类和站点建立，30 个气象站点各有 20 种时段聚合字段，三档行权价位置各有 12 种，去除完全重复的窗口统计。实际可见的集合再受决策时间和地区约束。只开放原时点能看到的资料。预测前没有查看本轮命中、读数或结果。其他时钟没有匹配材料的任务仍全部保留。
+- 9B 每个时点可依据当日摘要、常规信息名称、原预测与最接近的类别、目标时间和更早反馈，写自由搜索主题或停止。提供历史素材与得失，不把候选写死在生成动作中。拟合段 406 个、校准段 367 个可改判时点。两段首次提问均只看早段已结算的反馈。拟合段从常规预测出发，校准段从强自动背景出发，两段不能直接比较。主题可以包含诸如 1% 的检索条件，禁止把将来的读数写成证据。另写搜索词的步骤只接受改写或保留，格式错误退回原题，不能把停止换成检索。原文逐条缓存，完全相同的输入不重新生成。
+- 拟合段和校准段的 773 个首轮提示互不相同。先检查重叠，再分卡并行第一轮。可顺序执行。第二个进程从主库只读复制命中的键，其他结果单独落盘。校准提问没有访问本段的预测结果标签。改写和校验仍共用主缓存。
+
+```bash
+for lag in 0 3600
+do
+  for phase in early fit
+  do
+    bash run.sh value_boundarywalk.py "$phase" "$lag"
+  done
+done
+for step in prepare early fit
+do
+  bash run.sh value_boundaryterms.py "$step"
+done
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_boundaryterms.py embed --physical=0
+for phase in fit cal
+do
+  bash run.sh value_boundaryask.py "$phase" plan
+done
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_boundaryask.py fit initial --physical=0
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_boundarystream.py --physical=1
+for phase in fit cal
+do
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_boundaryask.py "$phase" initial_words --physical=0
+  bash run.sh value_boundaryask.py "$phase" approve
+  bash ../event_replay7/ready_gpu.sh 0 2
+  CUDA_VISIBLE_DEVICES=2 bash run.sh value_boundaryask.py "$phase" embed --physical=0
+done
+```
