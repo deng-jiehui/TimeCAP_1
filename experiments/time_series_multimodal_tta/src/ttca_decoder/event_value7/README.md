@@ -4030,3 +4030,35 @@ bash run.sh value_clockfacts.py
 bash run.sh value_periodfacts.py
 bash run.sh value_halfperiods.py
 ```
+
+### 组合方案在训练尾段只生成预测
+
+1,071 个目标依次为 226、226、226、149、149、43、52 个。完整片段和删句判断分别需要 2,795、2,995 条不同的提示，耗时约 865、877 秒。相同提示和上下游模型复用缓存。已核对四套输出中所有组的输入顺序、预测哈希、三种子概率和决策一致性。依次有 102、35、25、43 组，包含同一基线的重复引用。主组合与同等请求对照均为 399 + 248 + 207 次。截齐返回数量后两组各用 114 篇和 2,059 条帖文，末步各读取 29,451 个值。这里不打开训练尾段答案，不使用原论文验证或测试。以下在训练及校准依赖完成后执行，已有有效产物不用重做。
+
+```bash
+bash run.sh value_directquote.py review
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_linebatch.py initial review read --physical=0
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_linebatch.py initial review delete --physical=1
+bash run.sh value_facttrade.py initial review
+bash run.sh value_tworeceipts.py initial review
+bash run.sh value_topicvalue.py review
+bash run.sh value_topicunion.py review
+```
+
+### 将测量反馈与写词分开
+
+按当时钟可用性接入表格与新闻。每个气象任务可以查询 64 个预报量、44 个实况量，两项金融有 132 个行业量、24 个期货量。每个可训练任务用早期 256 个新闻词作机械检索参照，写词者可提出词表外的内容词。不同任务共用决策逻辑，档案仅规定哪些读数可以查询。新闻词只代表提及，不能当成事件确认。按最近站点和区域均值分别读取。预报缺失不找另一个站点填补。两个市场序列首条起步记录没有时钟，空记录的时间为 0，明确要求既无内容又无请求，任何可见条目的时间仍须严格早于截止。已完成的三地正常记录保留原校验。另做一小时延迟时，末段行情说明由提前 20 分钟变为 80 分钟，标识和其他描述必须一致。
+
+用同一份 9B 早期无反馈草案，对每个有序类别对设置指定档案的探查及可自由选档案的提案。只在两段更早的历史中展示扣除已知背景后的方向关联，不给将来内容或结局。可用项先按方向一致性取至多 12 个，按档案原顺序展示。隐藏数字时保留筛选后的名称，所以不代表完全没有历史信息。另设档案内错配信号后再选、仅看说明两组。无历史的旧草案也交给同一写词者。第二次提示只能看到任务、资料说明、主题与可用字段。可给出两个各带方向的读数，或放弃。没有题目、没有支持、格式错误要分开记录。后续在同题同日同预算下比较替代词、替代方向、无主题、真实和错置反馈，并单报自主查询成本。
+
+```bash
+bash run.sh value_measurelines.py
+bash run.sh value_measurelines.py --delay=3600
+bash run.sh test_countertopic.py
+bash run.sh value_countertopic.py plan
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_countertopic.py write --physical=0
+bash run.sh value_countertopic.py seal
+bash run.sh value_counterterms.py plan
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_counterterms.py write --physical=0
+bash run.sh value_counterterms.py seal
+```
