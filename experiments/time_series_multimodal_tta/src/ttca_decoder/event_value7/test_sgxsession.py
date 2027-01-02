@@ -28,6 +28,9 @@ class Settlement(unittest.TestCase):
             with ZipFile(f,'w')as z:
                 z.writestr('session.csv','\n'.join(','.join(r)for r in [api.COLUMNS,*a]))
             return f.getvalue()
+        d,info,rows=api.contents(payload([]))
+        self.assertIsNone(d)
+        self.assertEqual(rows,[])
         d,info,rows=api.contents(payload([example()]))
         self.assertEqual(d,date(2020,3,10))
         self.assertEqual(rows,[example()])

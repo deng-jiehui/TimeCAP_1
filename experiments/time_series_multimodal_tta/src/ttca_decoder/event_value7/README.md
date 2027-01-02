@@ -3211,3 +3211,22 @@ bash run.sh value_sgxsource.py --offline
 bash run.sh value_sgxsession.py lock
 bash run.sh value_sgxsession.py diagnose
 ```
+
+### 检查整份公告能否回答所提问题
+
+先将同一时点、同一发布者、相同版本对的所有对齐区间还原为一份材料。覆盖率按区间并集统计，缺失的时段不补成无事件。分段文字使用已有的 9B 判断，同时按每类最强支持与时长加权均值概括整份公告。切开一段重复文字不会改变读数。操作总量和指定期货结算价沿用原数值，禁止把汇率与现货解释为期货结算。两种类型都用同一套回归预测基础模型的剩余误差。一个预测日一个投票权，无论有多少站点和段落。保留时间、整体读数和版本变化三个对照。
+
+仅根据提出新题之前已出现的发布系列和任务时钟建立目录。用 9B 评估查询指定的实体、实际字段和资料类型是否匹配。对每个查询与目录项目轮换三次选项位置，区分直接可答、相关或只能部分回答、完全不能回答。核验前看不到当前返回的数值、预测结果或未来档案。独立报告严格一致与多数同意。此项检查是可答性，不能把匹配率直接写成预测收益。日表档案只有表头时记录为空，不猜交易日，不用下一份价格补空。
+
+```bash
+for lag in reference delayed
+do
+  bash run.sh value_wholeissue.py early "$lag"
+  bash run.sh value_wholeissue.py fit "$lag"
+done
+bash run.sh value_issuename.py plan
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_issuename.py check --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_issuename.py embed --physical=0
+```

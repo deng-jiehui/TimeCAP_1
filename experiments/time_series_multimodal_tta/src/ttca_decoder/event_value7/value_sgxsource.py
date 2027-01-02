@@ -81,7 +81,9 @@ def contents(buf):
     head=[v.strip()for v in next(rows)]
     assert head==COLUMNS,(info.filename,head)
     content=[[s.strip()for s in r]for r in rows if r]
-    assert content and all(len(r)==len(COLUMNS) for r in content)
+    # A holiday can have a header but no quotes. Do not infer a session date from its filename.
+    if not content:return None,info,[]
+    assert all(len(r)==len(COLUMNS) for r in content)
     dates={r[0]for r in content}
     assert len(dates)==1
     d=datetime.strptime(next(iter(dates)),'%Y%m%d').date()
@@ -99,6 +101,8 @@ def retrieve(i,s,offline,rest):
         d,info,rows=contents(b)
         save(p,b)
     else:d,info,rows=contents(p.read_bytes())
+    if d is None:
+        return dict(id=i,link=url,status='empty',file=p.name,member=info.filename,sha=sha(p))
     if d>MAXDATE:return dict(id=i,link=url,status='outside')
     return dict(id=i,link=url,status='present',file=p.name,member=info.filename,day=d.isoformat(),
             available=visible(d,info.date_time,rest),modified=list(info.date_time),rows=len(rows),
@@ -118,7 +122,7 @@ def validate():
     assert [v['id']for v in rows]==list(range(FIRST,LAST+1))
     assert digest(rows)==r['digest']
     for v in rows:
-        if v['status']=='present':assert v['sha']==sha(DIR/v['file'])
+        if v['status']in ('present','empty'):assert v['sha']==sha(DIR/v['file'])
     return rows
 
 
