@@ -6376,3 +6376,23 @@ bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_cluestory.py read --physical=0
 bash run.sh test_cluestory.py
 ```
+
+### 把更早一次提问得到的两份反馈分别交给下一次提问
+
+预先约定 B 中教给 C1、C2 的信息。B 只使用 A 已经到期的自动查询学习正文读数。按时刻保留原始预测、第一次草稿及自动问题在相同扩充库中的正文回报、新草稿单看读数、单看正文和二者一起使用的回报。无新增信息时保持原预测。只有方向与声明相符的数值读数可以贡献，二者对最有可能的两个结局方向冲突则均不改变原概率，方向一致或只有一个有信号则相加，再限制对数位移。该合并规则所有任务共用。
+
+对每个时点以不查不改的收益为零，记仅查正文、仅查读数、两者一起的概率收益为 W、M、C。正文记 (W+C−M)/2，读数记 (M+C−W)/2。相当于两种加入次序取平均，和始终等于实际联合收益 C。每次都保留原问题和初稿在当时相同扩充库上的回报供对照。没有把胜出的一边单独展示。
+
+- 新的每个提问时点不看当日返回，按已有概率和日常摘要取两个相似的更早尝试，与早期的逐日检索相同。模型看到初稿、与其最接近的档案名称和已知可查的目录。反馈流程同时保留真实收益、仅看回执、在同任务内错配收益、无案例四组。错配不动问句和返回状态，在同一提案状态、同一组非零修正和冲突状态内整体移动得失。记录无法错配的单例。隐藏组即使省去回报，也仍看得到已学习的方向判定。无案例组保留初稿和目录。下单以后查到的是编号记录还是自然语言检索结果分别记账。
+- 这一步更新的是可查阅的历史样例和策略，9B 的神经网络权重保持不变。先分析 B 再回放两个更晚的训练段。单纯提问更多或模型选择的编号存在，都不能直接说明能预测。新问题检验与已完成日期消融互相隔离。测试 1,350 项通过，列出待执行的命令以便复核。
+
+```bash
+bash run.sh value_cluecredit.py lock
+bash run.sh value_clueteach.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_clueteach.py main --physical=0
+bash ../event_replay7/ready_gpu.sh 1 3
+CUDA_VISIBLE_DEVICES=3 bash run.sh value_clueteach.py controls --physical=1
+bash run.sh value_clueteach.py finish
+bash run.sh test_clueteach.py
+```
