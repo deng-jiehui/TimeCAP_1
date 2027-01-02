@@ -6260,3 +6260,27 @@ bash run.sh value_changescreen.py screen
 bash run.sh value_daystability.py diagnose
 bash run.sh test_daystability.py
 ```
+
+### 只改变当时可以搜索的新闻范围
+
+原训练拟合期的问题保持原样，先做覆盖和实际预测的顺序回放。新增材料来自可追溯的时事页，按每条完整项目正文检索。只查在本训练记录的一个决策时钟已经截取的旧版本。即使一条历史版本的实际保存时间很早，若是以后某次预测才首次收录，也不能提前使用。每次仅向前看七日，按正文去重，保留最近记录。没有为每个自然日单独收齐报纸。原文是社区撰写的新闻摘要，有外部出处，不能当作外链新闻社全文。
+
+- 保留原来的报告库、只用新增摘要以及两者一起查三组。两库合用时各库原有时效不变，沿用同一问题向量，比较两库最高余弦，平局保留原文，结果仍只交付一条。记录新增命中和挤掉原第一条的次数，二者分开。每次预算按一个问题、一份读物，扫描候选数和生成成本未强行配平。
+- A 和 B 为初次提问，C1、C2 为学习后的提问，两个阶段的提问不能直接互作反事实。保留同一原题、摘要、竞争类别的自动对照，按每时点对比，C 段另有隐藏结果、无历史与错配结果。三个库版本共用原定 9B 阅读，原来的材料不重新推理。先不改原有读数和保留规则，再用各自更早的自动返回重估，检查扩库引起的分布变化。B 只应用来自 A 的有界增量，C1 才开始采用在 B 学到的读后保留比例。估计每条请求，不用后面的决定反选提前展示的结果。
+- 只做训练回放，不改变 date_request 的任何预测。1,336 项测试通过。下列步骤部分尚未执行，检查实物标记后才报告完成。
+
+```bash
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_wirepages.py encode --physical=0
+bash run.sh value_wirepages.py index --stage source
+bash run.sh value_wirepages.py inspect --stage source
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_wirepages.py read --stage source --physical=0
+bash run.sh value_wirepages.py index --stage cost
+bash run.sh value_wirepages.py inspect --stage cost
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_wirepages.py read --stage cost --physical=0
+bash run.sh value_wirecheck.py audit
+bash run.sh test_wirepages.py
+bash run.sh test_wirecheck.py
+```
