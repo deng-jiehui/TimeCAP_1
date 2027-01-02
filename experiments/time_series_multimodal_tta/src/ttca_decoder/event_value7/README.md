@@ -5611,3 +5611,21 @@ bash run.sh value_dueltrial.py review
 bash run.sh value_dueltrial.py factor
 bash run.sh value_dueltrial.py details
 ```
+
+### 按播出时刻和档案可用时刻分别提问
+
+检查新候选目录时，2019–2022 年四个 Drinkall 财经文件与 captured_news 对应历史文件逐字节相同，新增 0 篇，不采用新的导入结果。另一个[新闻抓取集](https://www.kaggle.com/datasets/jonasbecker98/news-website-articles)抽样包含 2018 年刊发、2021 年才抓取的内容，也不回填到刊发日。
+
+新接入 [GDELT 与 Internet Archive 的电视字幕词频表](https://blog.gdeltproject.org/announcing-the-television-news-ngram-datasets-tv-ngram/)，利用每个频道、每个 UTC 半小时内的单词计数。第一批为 [KGO](https://data.gdeltproject.org/gdeltv3/iatv/ngrams/FILELIST-KGO.TXT)，旧金山 ABC 成员台，既有本地也有全美报道。一个词不能证明当地事件发生，表中也没有可供还原的完整语句。不能把它当成本地新闻全文。各任务可查同一公共来源，不能将旧金山台自动视为纽约或休斯敦当地新闻。跨地区必须检验其适用范围。
+
+- 训练期有预测的时点，对齐三个不同的 24 小时窗口。主档案时钟 indexed 采用发布者给出的最长 72 小时索引缓冲，再要求整天 UTC 档案均已过缓冲。对照 aired 是自带字幕记录器、在每个完整半小时后等待 15 分钟的模拟，slow 等待 24 小时。所有时钟严格早于预测。同一天多个窗口只下载一次，共需核实 2,619 个 UTC 日期。早期节目来自事后整理，不能主张 2012 年即可在线调用 2019 年才推出的服务，也不能保证每份历史文件在假定时间已经上线。
+- 许可范围内按站、日和文件散列登记。缺档与有档无该词分别记，半小时内重复统计同一词时该块放弃。中断按已确认文件续传。两个传输通道不同时下载。原始记录只存本地。分析词不区分大小写，仅统计从英文字母开头的字母数字串，复用原文和讨论索引里的词法。全局存储地址不用于频率和排序。
+- 另用每项原已准入的公告版本，按预测样本编号与发表渠道重建正文及标题索引。回溯长度为该预测窗口长度与一天中的较大者。共 14,370 个样本和渠道组合、86,251 篇次，包括同日跨任务重复使用。讨论取最近一天，按可用时间与稳定编号校验，529 个不同截止有 2,419,691 条次。用搜索计数时必须披露扫描范围、实际命中以及退回原预测次数，不把离线统计当成单篇查询成本。
+
+```bash
+bash run.sh test_airedwords.py
+bash run.sh value_broadcastfile.py KGO
+bash run.sh value_wordwire.py editions
+bash run.sh value_wordwire.py discussion_posts
+bash run.sh value_airedwords.py KGO
+```
