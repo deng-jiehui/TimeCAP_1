@@ -4197,3 +4197,35 @@ bash run.sh value_stationletters.py letters
 bash run.sh test_casebooks.py
 bash run.sh value_casebooks.py
 ```
+
+### 让选题和查找分别接受已结算的外部反馈
+
+[类比集合预报](https://journals.ametsoc.org/view/journals/wefo/38/8/WAF-D-23-0018.1.xml)已经用相似预报对应的观测来估计分布。[历史类比研究](https://arxiv.org/abs/2607.13602)讨论智能体如何查找过往案例。[双上下文检索](https://arxiv.org/abs/2610.03491)也利用相似状态之后的序列。[SEER](https://arxiv.org/abs/2610.04109)则引入自进化的事件知识和检索。因此检索相似历史、读后来结果、反馈改查询都不能单独作为首次提出的贡献。这里独立干预的是智能体选择**核对哪种外部后果**和**用哪些事前条件找案例**。把外部核验收益与目标预测增量分开，检验两类收益是否能传递，以及是否需要语言模型。
+
+1. 用同一 9B 给每对待区分类别提出三个角度，允许自由询问和停止。先写以后要核对的可观测现象，再写发行者与事前线索。与原任务对应的外部事件可能只是代理。用统一的本地 Qwen3-Embedding-0.6B 做语义检索，取最接近的后续指标、一家来源和三个输入指标，原文明确出现的来源代码优先。开放问题不限制措辞，可回答范围受当时档案约束。没有能力证实的金额或指数值不会作为已核实的事实输出。自动对照包括原题向量检索、只给选题、同来源同后续指标自动选择线索、所有来源和后续指标均可选。
+2. 每 16 个档案时点更新一次，限定同一来源，后续结果必须在当前批次开始前已可见。同份公告至多一条，同一代理现象在过去必须观察到两种结果。对所有候选只用旧数据的分位变换。取三个指标的平均绝对距离最小的 16 条完整记录，等距选较近日期。用后续现象的出现比例做读数。统计组独立按早期关联强度和覆盖率选三个指标。单独比较近 16 条、同一批结果错位、只看当前指标分位。
+3. 训练先核对相似历史能否比最近历史更好地预测同一来源的下一次外部事实。另在已结算历史估计其对原预测的增量，记录与保持原判、最近历史、仅当前条件的概率损失差及净改对数。旧判断能解释的成分先扣除，三种子的预测共享同一批证据。概率调整限制在每类对数变化不超过 ln(2)。没有先前可比记录即回退。外部资料的后续结果没有输入成当前事实。
+4. 将初次措辞、真实检索映射、两类损益交回模型。选题者看后续指标的汇总，写词者看同一现象下各发布源的经验收益。二者都可以修改或停止。显示与隐藏分成四格，同样保留早次草案和返回的指标名称。再给出按后续指标或发行者错配反馈的负对照。这里的自进化是根据有时间约束的经验修订问题，没有更新 9B 权重。比较时用相同预测器、解析器、样本、提示预算、温度、种子和长度上限。重复提示使用同一份历史输出。
+5. 初始 60 个请求，选题停止 1 个，写词停止 23 个，36 条有效。去重成 21 个任务内实际方案，只有 2 个同时达到外部得益、目标概率得益和分类净改对非负。首次连同对照共 515 个去重的档案查询。第二轮选题的 180 条回答通过本实验的自由文字检查，通用旧格式检查将其中含比较符的 1 条标为不合格。显示真实得失与隐藏相比，60 个提问中改写了 23 个，映射到不同后续指标的仅 4 个。与原题相比有 37 个改写和 9 个后续指标变化。
+
+```bash
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_casequestions.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_casequestions.py phrase --physical=0
+bash run.sh value_casequestions.py report
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_caseindex.py embed --physical=0
+bash run.sh value_caseindex.py read
+bash run.sh test_casehistory.py
+bash run.sh value_casehistory.py
+bash run.sh value_casereturn.py
+bash run.sh test_caserevise.py
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_caserevise.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_caserevise.py goals --physical=0
+bash run.sh value_caserevise.py check
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_caserevise.py phrase --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_caserevise.py terms --physical=0
+bash run.sh value_caserevise.py links
+bash run.sh value_caserevise.py recall
+bash run.sh value_casehistory.py --delay=3600
+bash run.sh value_caserevise.py recall --delay=3600
+bash run.sh value_casegrade.py
+```
