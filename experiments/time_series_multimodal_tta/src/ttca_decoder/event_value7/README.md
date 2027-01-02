@@ -4988,3 +4988,50 @@ bash run.sh value_wiretrial.py cal
 bash run.sh value_wirefactor.py
 bash run.sh value_wiretrial.py details
 ```
+
+### 按实际问题接入雷达、合约和全文，再看同一次追问
+
+保留上轮所有原始提案、预订时点和资料版本。补充目录接入本项目已经核对时钟的档案，详见前文。无需再次下载或调用 9B 生成这些问题。
+
+- 三个城市各有 1,028 个截止时刻同时匹配截止前 150 和 30 分钟的 [IEM 雷达拼图](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/)。在近期一帧上提供多个距离和强度的覆盖比例、邻近程度，另有两帧差值和移动情况。只按回波校验，不能证明地面雨雪性质。可用时间距截止至少 600 秒。
+- 680 个美国交易时刻有 [ES、NQ 价格和成交量的历史分钟记录](https://huggingface.co/datasets/syncster-data/historical-market-data/tree/eff0dac55d843b3b83caec819efa213021a3e3e5)。只允许带缓冲的已结束窗口。651 个时点有[新交所日经 225 期货](https://www.sgx.com/zh-hans/research-education/derivatives)新公布的可比日表。不能把日表写成实时变动。
+- 只在新文档首次可用时与可见前一篇比较。全部金融日历里有 24 个记者会逐字稿更新及 25 个准备讲稿更新。逐字稿、讲稿分开，在完整正文上算新增词比例、对应词频占比和词频分布的总变差。原文在本地，三个统计量未完整回答索取全文的请求。两个提案时段分别只有 5、4 份逐字稿和 6、4 份讲稿，不足以训练独立字段。
+- 同一版出现在多天也只算一个版本检查学习资格。要求两个早期时段各至少 16 个不同发行编号。可用通胀字段由 24 个降至 16 个。读数回归仍按原始时点估计，重复版本不能视为独立试验。补库前后的问句完全不变。60 条真实选题有 1 条改变第一返回，54 条追问的返回全部改变了。23 个位置的两条读数同时符合历史数量条件。
+- 另外用 9B 隔离检查检索结果是否能回答原问题。去重后 188 个匹配与 16 个构造样例。构造样例只有 9 个判对，7 个可回答例未判为准确。主组的追问被判为准确的从 1 个增为 12 个，其中把单帧邻近程度当成移动的误判也在内。只作消融，不充当真值。保留原判决与理由在 `readings/supplements/correspondence`。
+
+| 训练期校准，七项等权 | 实际首查 / 追问 | 宏 F1 % | 主组减该行及 33 项校正区间，百分点 |
+|---|---:|---:|---:|
+| 扩库后自主重学 | 259 / 0 | 77.224 ± 0.650 | — |
+| 固定常规 | 0 / 0 | 75.812 | 主组 +1.413 [−0.212,+3.467] |
+| 强自动起点 | 0 / 0 | 77.242 | 主组 −0.018 [−0.423,+0.268] |
+| 扩库后全库自动 | 369 / 118 | 76.637 ± 0.599 | 主组 +0.587 [−0.688,+2.116] |
+| 同日同交付自动 | 259 / 0 | 77.245 ± 0.652 | 主组 −0.021 [−0.970,+0.729] |
+| 只允许通过 9B 判定 | 24 / 0 | 77.224 | 主组 0 |
+| 扩库前近似匹配 | 282 / 44 | 77.116 | 主组 +0.108 [−0.063,+0.379] |
+| 固定上轮订单，换成实际雷达 | 282 / 44 | 76.980 ± 0.633 | 换料相对原订单 −0.136 [−0.984,+0.499] |
+
+重学后，主组的 259 次请求中有 233 次收到，120 个时点修改，113 次收到后拒绝，26 次缺失，未使用新增来源。匹配对照实际获得 73 个新增读数。双方各 312 条底层记录。多数表决主组相对匹配自动改对 6、改错 4，精确 p=0.754。平均生成选题 +0.676 [−0.085,+1.455]，写追问 −0.089 [−0.363,+0.096]，两步是否提供反馈的边际值均为零。选题生成的四格保留旧统计首查，避免把改变统计候选与写检索词混为一项。
+
+单独固定上轮实际订单。对每个旧订单核对同一读数对应的所有问句能否唯一还原新的请求，首查必须相同。44 个纽约追问在新库命中 43 次雷达，老库命中 41 次近似报告。多数表决改对和改错各 6 次。按新交付与费用匹配另一组自动，宏 F1 低 0.171 [−1.491,+0.990]，改对和改错各 9 次。纽约宏 F1 旧值 74.303、固定订单换材料 73.351、自主重学 75.061。后者完全没追问，不能算成追问有用。七项全量详见 `trials/reconciled/cal` 和 `diagnosis/contrast/reconciled`。不替换已有联合检索结果。
+
+沿用前文雷达、分钟、结算表、央行文本和原选题产物。原拟合记录按字段编号和顺序核对，复用 5,012 个，新增 1,274 个。首次汇总时负对照列顺序不同，未进入统一评分。保留原目录 `trials/rematch` 的六项，按名称校验后仅补一项。以下使用按名称组装的入口，从头运行也无需先制造中断。
+
+```bash
+bash run.sh test_unmet.py
+bash run.sh value_unmet.py
+bash run.sh value_contact.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_contact.py embed --physical=0
+bash run.sh value_contact.py finish
+bash run.sh value_admit.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_admit.py judge --physical=0
+bash run.sh value_admit.py finish
+bash run.sh value_expanded.py
+bash run.sh value_booked.py rematch catalogue
+bash run.sh value_booked.py rematch learn
+bash run.sh value_booked.py rematch cal
+bash run.sh value_repack.py cal
+bash run.sh value_subfactor.py
+bash run.sh value_repack.py details
+```
