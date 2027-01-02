@@ -125,7 +125,15 @@ def nominations():
         assert not (OUT/'frozen.json').exists()
         records={t:options(t)for t in TASKS if t in eligible()}
         publish(f,dict(spec=cfg,records=records,key=digest(records),utc=utc(),seconds=monotonic()-tic))
-    g=read(f);assert g['spec']==cfg and g['key']==digest(g['records'])
+    g=read(f)
+    # Old proposals were sealed before receipt matching required the concatenated field labels.
+    # Accept only this exact pre-fix manifest, with identical dependencies and a full nomination check.
+    if g['spec']!=cfg:
+        assert sha(f)=='36f87876bebdd8671afff39c5b3f86e7307dbd0e5c71f31b0fd7bfa67ba8699c'
+        prior_version='2bfae3cbc8573cece0f3e4927ff6b0e0bf5a75673cc284fd90575d0c82dab954'
+        assert g['spec']==(cfg|dict(code=prior_version))
+        assert g['records']=={t:options(t)for t in TASKS if t in eligible()}
+    assert g['key']==digest(g['records'])
     return g['records']
 
 
@@ -135,6 +143,8 @@ def panels(t):
     np.testing.assert_equal(a['time'],b['time'])
     v=dict(time=a['time'],issuer=np.r_[a['issuer'],b['issuer']+a['issuer'].max()+1])
     for k in inventory.COLUMNS:v[k]=np.column_stack((a[k],b[k]))
+    v['field']=np.concatenate((a['field'],b['field']))
+    assert len(v['field'])==len(v['issuer'])==v['x'].shape[1]
     fields=[]
     for h in menu(t)['fields']:
         j=int(len(a['issuer'])if h['table']==MORE else 0)
