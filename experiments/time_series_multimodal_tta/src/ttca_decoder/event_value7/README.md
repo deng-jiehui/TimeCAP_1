@@ -4101,3 +4101,32 @@ bash run.sh value_countertest.py cal
 bash run.sh value_countertest.py contrast
 bash run.sh value_countertest.py explain
 ```
+
+### 将真实收益交给写词者
+
+[SEER](https://arxiv.org/abs/2610.04109) 已用预测误差更新检索和事件知识。[TimEvolve](https://arxiv.org/abs/2609.24862) 预先保存不同路径，结果成熟后更新信任、路径和干预强度。[FASE](https://arxiv.org/abs/2609.32689) 用已完成实例和在线策略积累经验。因此仅以“能反思、能停搜、能学习是否改判”为题，区分度不足。[ForecastGym](https://arxiv.org/abs/2611.23045) 也说明，回看历史搜索时要尤其注意后来新增的内容。这里研究的问题缩小为同一份历史经验交给选题者、写词者，分别如何改变实际取回的、能纠正常规预测的事实。不能单凭流程与别人不同就宣称新方法有效。
+
+逐读数检验为何两个有方向的词可能互相抵消。每批最多 16 个相邻时点，较早约四成作为起步，之后 946 个时点产生训练反馈。只用当时已结算的历史估计各读数与原先概率无法解释的那部分结局的关系。每个方向都与不搜索比较，记录三种子平均的概率损失改善和分类净改对数。选题仍用前述早期提案。第二次让模型写一个有方向的搜索词或测量名，允许立即停止。写词反馈包括已结算的收益、样本量和分两段的方向。隐藏组保留同一提示中的候选名称，错配组在这批名称上循环移位。名称按早期收益和方向一致性筛选，隐藏并未切断所有训练信息。无提示组另列。整个阶段是通过历史经验修订提问，没有更新 9B 参数。
+
+| 选题得到方向依据 | 写词得到方向和得失 | 可用 / 74 | 题目不可用 | 写词主动停止 | 格式或字段不合规 |
+|---|---|---:|---:|---:|---:|
+| 是 | 是 | 68 | 6 | 0 | 0 |
+| 否 | 是 | 70 | 4 | 0 | 0 |
+| 是 | 否 | 56 | 6 | 6 | 6 |
+| 否 | 否 | 59 | 4 | 6 | 5 |
+
+全组共 759 条写词请求，去重后 617 条，约 5 分半。写词后在更晚的拟合历史中逐批估计实际采纳后的收益。单项读数的方向与当时已结算的关系相反时不反向使用。后续对照包括逐项统计、兼顾稳定方向、对全部原有单项候选自由选择、限制同日同服务同类别对、允许该限制下继续不搜、严格对齐两边均交付的读数。每组保留完整样本。普通新闻的回应仍为每篇中该词的平均出现次数。词语命中不能证明事件发生。
+
+```bash
+bash run.sh value_singlelesson.py
+bash run.sh value_singlewriter.py plan
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_singlewriter.py write --physical=0
+bash run.sh value_singlewriter.py seal
+bash run.sh test_singlefield.py
+bash run.sh value_singlefield.py prepare
+bash run.sh value_singlefield.py fit
+bash run.sh value_singleorders.py cal
+bash run.sh value_singletest.py cal
+bash run.sh value_singlefactor.py
+bash run.sh value_singletest.py details
+```
