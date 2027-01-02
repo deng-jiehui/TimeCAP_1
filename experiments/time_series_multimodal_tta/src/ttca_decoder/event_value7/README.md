@@ -5849,3 +5849,24 @@ bash run.sh value_quoteminute.py DE30m
 bash run.sh value_quoteminute.py JP225
 bash run.sh value_quoteminute.py US500
 ```
+
+### 原财报查询的语义核对，和新增数据的时刻核对
+
+- 对原标普全部 75 次已支付请求核对同一句中的词，61 次有通过旧词匹配的候选，32 次有同句。193 处同句去重到 41 句，每句只让原 9B 读一次。不给预测结果、日期或未来标签。生成器共用的搜索词语法检查对 41 次带竖线的输出均报无效，故另存原输出，在此处按事先锁定的分类与原句引用语法解析。10 句为超预期、1 句不及、3 句为预期、14 句其他、13 句引文未通过逐字核验，分类名称格式错误 0。引文不合规包含撇号不同或过长，不能认定每一条的理解都错了。10 句对应 14 个时点。
+- 随后由 Codex 逐条复读，结果单独保留。14 句明确提及已公布盈利超预期，1 句不及，10 句包括前瞻及未发布阶段的讨论，1 句混合多个标题，15 句其余。与 9B 通过原句核验的 10 句超预期仅 8 句重合。混合标题和利润创纪录不直接构成可靠证据。14 句覆盖 18 次原搜索，其中 15 次留有独立条目，母页核实正文为零。原 16 次改类中 6 次有同句话，9B 接受的超预期为零，复读有 1 次但为重复转载。要求独立条目后仍为零。这只说明关联依据薄弱。也不能推出未记录报道不存在、或某一家公司能左右整体股指。这张诊断表不接入任何预测器。没有把人工式复读当成独立真值。
+- 读取事先抽取的 [GDELT 事件档](https://data.gdeltproject.org/documentation/GDELT-Event_Codebook-V2.0.pdf) 2,347 份，地理位置只作为识别线索。严格要求记录入库时刻和档名一致，档案修改时间在一小时预留量内，事件日期只准当天及前日。3,611,011 行中日期不合 101,105 行，含 7,776 行标为 2000 年以前，不事后修日期。另有来源不合规 21,004，数值或编码不合 17。余 3,488,885 行，按规范化网址首次观察去重，保留 829,436 个链接和 3,257,408 条不同的同页事件关系，808,829 个链接有可用路径词。仅为选定窗口内的新闻事件索引，网址词、机器识别参与方、行动及其情绪均不是记者原文。未把追踪字段和原始地址交给模型。
+- 行情档只用最早六成输入作一致性诊断。原有 HistData 序列与新交易商的截点需同时考虑原有五分钟可用延迟及一分钟查询预留。第一版 overlap 的比较按可用时刻而非实际计价分钟，不用它判定一致。随后在距离决策超过一小时的窗口核查五分钟变化，四种资产共 1,303 个可比的资产日（不独立）。观察到 424 个最佳偏移为零，879 个为 −60 分钟，没有一个是正偏移。后者意味着原序列对应更早的报价。该模式在本段与伦敦夏令时一致，不等价于已查清提供商的技术规则。应使用 calendar_check.csv 的 eu_agrees。第一版 changes.csv 的 calendar 和 regime.csv 的 eu 把秒直接与分钟比较，这两列作废，后续只读取原偏移量重算。其余列无改动。
+- 美国指数与可见现货输入比，夏令阶段 197 个匹配时点的绝对价差中位数为新报价 9.24 个基点、旧报价 23.21、让新报价再滞后一小时 23.59。其他阶段 105 个时点分别为 8.22、7.54、16.82。无事后平移或覆盖旧版本。新行情需要共同自动对照、同钟对照及滞后一小时敏感性，不能把更新频率或时差当成新闻价值。东京现货小时核对参考 [交易所说明](https://www.jpx.co.jp/english/corporate/news/monthly-headline/202411.html)，纽约参考[交易时段](https://www.nyse.com/trade/trading-information)。本节不再评分。1,257 项单元测试通过。
+
+```bash
+bash run.sh value_claimcheck.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_claimcheck.py compute --physical=0
+bash run.sh value_claimcheck.py finish
+bash run.sh value_claimaudit.py
+bash run.sh value_dispatchindex.py
+bash run.sh value_quotecheck.py
+bash run.sh value_quotelag.py
+bash run.sh value_quotetime.py
+bash run.sh test_claimdispatch.py
+```
