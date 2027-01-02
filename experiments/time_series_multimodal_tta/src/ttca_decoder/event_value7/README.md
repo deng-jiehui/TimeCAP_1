@@ -4356,3 +4356,44 @@ bash run.sh value_publicationfactor.py
 bash run.sh value_publicationtrial.py details
 bash run.sh value_publicationaudit.py
 ```
+
+### 对照两种容易混淆的外部事件
+
+前一轮 39 个问题仅 3 个满足所有收益条件。稀疏类比可能让有效线索难以估计，搜索词看似不同也可能指向同一事实。本轮将两种问题分开验证。先检查外部预报能否预测其自身的后续事实，再追踪这些预报能否改善已有的目标预测。
+
+- 复用已核实的站点逐时预报和观测、基金盘中数据、历史周报。共享一套多输出逻辑回归。用过去经验分位数、二次项、缺失标记和发布对象，正则为 8，同日总权重为 1。16 个时点更新一次，历史记录只纳入开始前已确认的结果，同一对象同一条记录去重。对象至少有 16 份有效历史且结果不恒定。外部后续观测不进入当前特征，最迟在训练校准开始前停止提供反馈。对照为同一对象的历史频率，以及只旋转已成熟记录的结果、保留各指标同时发生关系后再拟合。
+- 独立核查名义日期与原截止时间。项目早期的逐时温度核查显示三地早段的最佳匹配比名义时钟早约一天。保留原预测、样本、目标日期、截止时间和标签。新问题只询问原截止后这段时间的外部状况，二者日期不同时只能作为前置线索。第一段拟合中，按名义日期一致才检索，纽约、旧金山、休斯敦分别有 99、103、91 条可用；按实际截止查询均有 348 条。第二段均为 234 条。晚到一小时的压力测试重取更早的一期，不向后找资料。
+- 先核实服务自己的概率质量。下表是每个日期等权的外部事件概率均方误差，越小越好。训练段内按时间前推，跨日可能相关，多个测站也不能当作独立任务。周报按历史可用记录对应的查询日期统计。这里没有项目预测的宏 F1。
+
+| 示例 | 日期数 | 记录数 | 历史频率 | 错配后重学 | 真实对应 |
+|---|---:|---:|---:|---:|---:|
+| 站点任意强度雨 | 643 | 20,938 | 0.1830 | 0.1849 | 0.0919 |
+| 站点中到大雨 | 643 | 20,925 | 0.0867 | 0.0869 | 0.0548 |
+| 基金绝对波动超过 1% | 350 | 7,652 | 0.2274 | 0.2179 | 0.1997 |
+| 基金上涨 | 350 | 7,652 | 0.2490 | 0.2503 | 0.2507 |
+| 周报数值上升 | 93 | 129 | 0.2406 | 0.2481 | 0.2469 |
+| 周报低于前三期 | 93 | 129 | 0.2305 | 0.2415 | 0.2085 |
+
+- 第二层用 9B 写自由文本，先提一个目标事件和一个容易混淆的替代事件，再生成检索一组相关报告的词。每个问题最多取三个报告对象。同一报告中两项都可用时才计入平均概率差。它只是检索到的信号，两项可以同时发生。语义匹配只能代表大致相关，自动映射会把“没有雨”匹配成“有雨但无中到大雨”。若双方映射为同一指标，停止该方案。首轮 60 个位置、57 对合法问题、56 次合法写词、46 个未重合的映射。生成器共用旧日志字段只识别普通短语，带竖线的成对回答要看本轮独立解析器输出。
+- 用第一段已结算预测，从外部均方误差、目标概率损失和净纠正三方面反馈。选题见到每对事件跨所有对象的得分，写词见到对应事件对按每个对象分开的得分。分别有真实、隐藏和错配得分对照。所有版本均见最初请求和实际召回含义。没有更新 9B 参数。搜索基于时间受控的本地外部记录，不把链接到的代理指标写成原事件已发生。
+- 预先确定下一段统一采用原强自动起点、同一修正器、无搜索与保留两个选择，比较双反馈、隐藏选题、隐藏写词、都隐藏、错配反馈、自动组、同日自动、同对象换问题和同问题换搜索词。固定常规组同样全量保留。拆开仅一个事件、仅一个来源、名义时钟、错配的外部观测和遮蔽回退。校准结果仅研发可用，原测试持续封存。
+
+```bash
+bash run.sh test_witnessmodel.py
+bash run.sh value_witnessmodel.py
+bash run.sh value_witnessskill.py
+bash run.sh test_witnessread.py
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_witnessask.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_witnessask.py phrase --physical=0
+bash run.sh value_witnessask.py list
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_witnessask.py encode --physical=0
+bash run.sh value_witnessask.py lookup
+bash run.sh value_witnessread.py
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_witnessrevise.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_witnessrevise.py topic_vectors --physical=0
+bash run.sh value_witnessrevise.py inspect
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_witnessrevise.py phrase --physical=0
+bash run.sh value_witnessrevise.py list
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_witnessrevise.py vectors --physical=0
+bash run.sh value_witnessrevise.py search
+```
