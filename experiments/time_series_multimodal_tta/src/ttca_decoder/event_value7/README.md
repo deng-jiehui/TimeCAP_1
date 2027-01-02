@@ -5167,3 +5167,39 @@ bash run.sh value_monthlymail.py
 bash run.sh value_japanrelease.py
 bash run.sh value_requestfacts.py
 ```
+
+### 查询前声明服务和读数，再让检索器独立匹配
+
+上一轮 96 笔费用都对应无法回答原始话题的读数。最小干预是把意图和实际找到的量分开。沿用原 1,568 条已结算训练规则，新增的 480 条单独学、按时点拼接。先看较早的配对，再看后段反馈。只有历史使用至少 12 次、在可达指定类别的场合误差收益为正、净纠错不负的条件能列为候选。原有 122 个、新增 17 个。对全部学习组使用相同的候选集，隐藏反馈组只隐藏数值，仍有这道通过信息。没有合格候选的题也保留在分母。
+
+1. 不要求从固定新闻关键词中选。给原来的自由话题、当时返回的档案描述和这段历史支持的新列表。模型可以提出自由调查请求、停止，或声明所需的服务并拟定新主题。目录按当时具备记录的发布者及对象类别产生，服务码因任务和范围不同。模型可调查新缺口，未接入的资料本次仍按拒绝记账。
+2. 写词者在该服务里预先指出所需量及方向，另写自由检索词。检索器只能看自由检索词和服务范围，不接收预定读数编号、方向、结果或样本标签。该服务的其他字段即使训练回报较差也可成为首个匹配。如果检索得到的字段与预先指定的不同，则向模型展示所需字段、原词和实际首选，允许再写一次或停止。不允许修改所需量。对照组不显示实际首选。重写仍未找到指定字段时，不读取其他字段顶替。相同输入复用模型返回。
+3. 主方案用通过的提案竞争当天一次购买。费用、可用日和历史收益仍按上轮规则。另做直接按预定编号读取、第一轮匹配、同预算隐藏错误详情重写、取消范围约束、原地使用错误首选、只看初始话题、只允许旧来源等消融。切除新来源这一组仍沿用扩库后产生的问题，只测执行限制。统计选题与写词直接指定字段，不承担文本查找的失败。故生成步骤与统计替换的差值包括检索失败和主动拒绝，不能只归到措辞。再与不受生成限制的数值全库、相同时间、同一服务、相同费用和返回量、再同发布者逐一比。
+4. 编号一致只能证明买到预先指定的字段。自然语言问题中的时间、具体品种、地点、变化方向仍需单独审查。若只查到一组对象的平均偏差，不宣称获得单一对象的结果。所有分组保留 1,067 个开发样本及死亡率负对照。时序尾段和原论文评估答案继续封存。
+
+```bash
+bash run.sh test_queryscope.py
+bash run.sh test_queryauction.py
+bash run.sh value_queryscope.py
+bash run.sh value_asksource.py subject prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_asksource.py subject compute --physical=0
+bash run.sh value_asksource.py subject finish
+bash run.sh value_asksource.py phrase prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_asksource.py phrase compute --physical=0
+bash run.sh value_asksource.py phrase finish
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_queryreceipt.py phrase embed --physical=0
+bash run.sh value_queryreceipt.py phrase finish
+bash run.sh value_queryreceipt.py repair prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_queryreceipt.py repair compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_queryreceipt.py repair embed --physical=0
+bash run.sh value_queryreceipt.py repair finish
+bash run.sh value_queryauction.py cal
+bash run.sh value_querytrial.py cal
+bash run.sh value_queryfactor.py
+bash run.sh value_querytrial.py details
+```
