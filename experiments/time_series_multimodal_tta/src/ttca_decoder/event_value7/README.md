@@ -5802,3 +5802,50 @@ bash run.sh value_pagecopy.py
 bash run.sh value_pageparts.py
 bash run.sh value_pageaudit.py
 ```
+
+### 恢复页面边界后再检验自主搜索
+
+沿用同一批 9B 输出和冻结的未来预测时刻。对 412 种词条件建离线索引，逐条还原原有 197,344 个页面与词组命中，其中 39,307 个仅由跨条拼接产生。这是索引大小，不能算成在线查询次数。只改动财经网页的词匹配，其他来源、模型、预算、费用和交付规则保留。一个网页内的多条命中至多记一次。主处理允许核实过的母页标题及主体，无法确认主体时只用标题和简介，另允许去重后首次出现的单条内容独立匹配。推荐项有时很短，仍可能回填过，不能假定其与母页同期在线。只改准入和用相同训练片段重新估价分别进行。202 组包括复用的 25 组，后段仅留预测。
+
+以下是重复开发的 1,067 个时点，七项等权，三训练种子宏 F1 的百分数均值和样本标准差。AUROC 也用百分数。对比按相同预测时点配对，默认块 8，列普通 95% 区间和预设成组对比的校正区间。改对改错为多数票，区间按种子平均效果，二者可能不同。
+
+|网页处理与决策|宏 F1|AUROC|查询|有返回|改概率|任一种子改类|
+|---|---:|---:|---:|---:|---:|---:|
+|原页与原购买|77.557 ± 0.357|86.061|154|150|102|17|
+|分条归属与原购买|78.020 ± 0.514|86.341|154|146|78|3|
+|分条归属与重新估价|78.059 ± 0.504|86.375|79|79|41|1|
+|重新估价后同日期同词数自动|77.983 ± 0.504|86.391|79|78|37|2|
+
+- 固定原有 154 次、691 个词，分条归属相对原页 +0.464 [0.189, 0.803]，校正后 [0.068, 1.100]，8 对 0，精确 p=0.0078。仅切开原文本为 77.810。分条后重新估价相对旧页 +0.502 [0.211, 0.855]，校正后 [0.071, 1.154]，9 对 0，p=0.0039。与只改归属相比 +0.039 [0, 0.115]，1 对 0。
+- 重新估价后标普 75 次全部不搜，只剩休斯敦 79 次、316 个词。去掉所有这些网页或只保留母页也为 78.059。不能把避开错误信息的收益算成新增新闻的收益。与固定常规 75.812 比 +2.247，校正后 [−0.075, 4.943]。与 77.242 自动基准比 +0.816，区间跨零。与 78.084 强自动组合比 −0.025 [−0.080, 0]，多数票 0 对 0。
+- 与同日同词数自动比 +0.075 [−0.051, 0.245]，2 对 0，p=0.50。与自行决定 452 次下单的自动方法 77.742 比 +0.317 [0.075, 0.597]，校正后 [−0.049, 0.829]，6 对 0，p=0.031。保持自主词组、由词频决定主体可达 78.145。选题反馈和写词反馈在本处理下都为零，生成选题 −0.046，生成词 +0.021。严格匹配机会后为 −0.013 和 +0.013。仍无主动检索稳定优势。
+
+### 行情补证的准备
+
+9B 曾提出盘中波动与原油供应扰动等选题，先看外部报价能否为新闻提供独立的反应记录。归档由 [Exness](https://www.exness.com/tick-history/) 提供，按月核实格式、代码与摘要，按 UTC 记录时间排序，去掉非正、倒挂或非有限报价，按买卖均价形成分钟条。每条结束加延迟后必须严格早于截止时刻，预定延迟 5 分钟、1 小时、24 小时。原始文件可能在事后重建，并非首发版本证明。交易商报价不等于交易所现货成交。缺失不补，交易商切换品种或档案变化应显式留痕。同一交易商的不同合约不算不同独立来源。获取与整理独立于所有预测标签，按月续传。已通过 1,250 项测试。
+
+```bash
+bash run.sh value_pagematch.py
+bash run.sh value_pagetrade.py fit
+bash run.sh value_pagetrade.py cal
+bash run.sh value_pagetrade.py review
+bash run.sh value_pagetrialseq.py cal
+bash run.sh value_pagetrialseq.py review
+bash run.sh value_pagetrialseq.py factor
+bash run.sh value_pagetrialseq.py secondary
+bash run.sh test_pagematch.py
+bash run.sh value_quotecache.py JP225m
+bash run.sh value_quotecache.py US500m
+bash run.sh value_quotecache.py USOILm
+bash run.sh value_quotecache.py HK50m
+bash run.sh value_quotecache.py DE30m
+bash run.sh value_quotecache.py JP225
+bash run.sh value_quotecache.py US500
+bash run.sh value_quoteminute.py JP225m
+bash run.sh value_quoteminute.py US500m
+bash run.sh value_quoteminute.py USOILm
+bash run.sh value_quoteminute.py HK50m
+bash run.sh value_quoteminute.py DE30m
+bash run.sh value_quoteminute.py JP225
+bash run.sh value_quoteminute.py US500
+```
