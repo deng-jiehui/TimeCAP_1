@@ -35,7 +35,8 @@ import value_dayanswer
 from value_daylessons import (STUDY,CARD,WINDOW,METHODS,LATE,JOB,SNIPPET,LANGUAGE,SCOPE,desc,
      measure,trials,memory,similar,unique,neighbors,recalled,note,stimulus,vocab,path,job,
      details,feedback)
-import value_daylessons
+import value_daylessons,value_dayblind
+from value_dayblind import UNAIDED,RANDOM,PLACEBOS
 
 PILOT='teaching'
 CONTROLLED='matched'
@@ -43,7 +44,9 @@ COLD='hidden_outcomes'
 REPEAT='identical_once'
 BORROW='past_request'
 DEFAULTS=STATIC
-CHOICES=ACTS+(COLD,BORROW,REPEAT)
+TRAINED_TOPIC='only_topic_feedback'
+TRAINED_WORDS='only_phrase_feedback'
+CHOICES=ACTS+(COLD,BORROW,REPEAT,TRAINED_TOPIC,TRAINED_WORDS,*PLACEBOS)
 OPTIONS=STATIC+CHOICES
 MIRROR='baseline'
 COLLISION='duplicate'
@@ -68,6 +71,13 @@ def designs(t,current,earlier):
     # Replay one real older request, if any. No re-ranking by outcome.
     new[BORROW]=next((written(t,u['question'])[WHOLE]for u in earlier if u['question']['status']=='ok'),'')
     new[REPEAT]=new[WHOLE]or old(t,proposal)
+    # Two crossed interventions, used only on the common support of two valid proposals.
+    # Deliberately retain repeated terms in these artificial pairs, without a second author call.
+    control=current[HIDDEN]
+    for key,u,v in ((TRAINED_TOPIC,proposal,control),(TRAINED_WORDS,control,proposal)):
+        new[key]=written(t,dict(status='ok',topic=u['topic'],phrase=v['phrase']))[WHOLE]if (
+                    u['status']=='ok'and v['status']=='ok')else ''
+    for k in PLACEBOS:new[k]=written(t,current[k])[WHOLE]
     assert tuple(new)==CHOICES
     assert bool(new[THEME])==bool(new[CLAUSE])==bool(new[WHOLE])
     return new
@@ -75,7 +85,7 @@ def designs(t,current,earlier):
 
 @lru_cache(3)
 def requests_(s):
-    data_=feedback(s)
+    data_=feedback(s);counter=value_dayblind.outcomes(s)
     now=vocab(s);past=vocab(FOUNDATION)
     bytask={}
     for t in TASKS:
@@ -84,14 +94,14 @@ def requests_(s):
             bytask[t]=[{k:''for k in CHOICES}for i in z['ids']]
             continue
         choices=recalled(t,s,now,past)
-        bytask[t]=[designs(t,data_[t][str(uid)],[memory()[t][j]for j in choices[i]])
+        bytask[t]=[designs(t,data_[t][str(uid)]|counter[t][str(uid)],[memory()[t][j]for j in choices[i]])
                    for i,uid in enumerate(z['ids'])]
     return bytask
 
 
 def signature_(label,s):
     assert label==PILOT and s==LATER
-    return protocols(label,s,CHOICES,[sha(path(s)),sha(CARD),sha(Path(__file__)),sha(checkpoint(PRESET,s))])
+    return protocols(label,s,CHOICES,[sha(path(s)),sha(value_dayblind.file(s)),sha(CARD),sha(Path(__file__)),sha(checkpoint(PRESET,s))])
 
 
 def arrange(label,t,s):
@@ -101,7 +111,7 @@ def arrange(label,t,s):
 
 def support_(s):
     return dict(method=sha(Path(__file__)),stage=s,order=list(OPTIONS),seed=SEED,seeds=list(SEEDS),
-        actual=sha(path(s)),basic=sha(file(PRESET,s)),bank=sha(CARD))
+        actual=sha(path(s)),controls=sha(value_dayblind.file(s)),basic=sha(file(PRESET,s)),bank=sha(CARD))
 
 
 def form(s):

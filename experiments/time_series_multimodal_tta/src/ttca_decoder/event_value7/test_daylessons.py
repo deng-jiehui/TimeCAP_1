@@ -1,7 +1,7 @@
 """Nightly training replays must not expose a current answer or silently resubmit a bad request."""
 import unittest
-from value_daychoices import (np,similar,neighbors,stimulus,designs,decode,PAID,HIDDEN,FIXED,WHOLE,THEME,
-     CLAUSE,REPEAT,COLD,BORROW,SPEC,WINDOW,CHOICES,old,measure)
+from value_daychoices import (np,similar,neighbors,stimulus,designs as variants,PLACEBOS,decode,PAID,HIDDEN,FIXED,WHOLE,THEME,
+     CLAUSE,REPEAT,COLD,BORROW,TRAINED_TOPIC,TRAINED_WORDS,SPEC,WINDOW,CHOICES,old,measure)
 
 TASK='weather_ny'
 
@@ -9,6 +9,10 @@ TASK='weather_ny'
 def make(text):
     a,b,c=decode(text)
     return dict(status=a,topic=b,phrase=c,raw=text)
+
+
+def designs(t,current,prior):
+    return variants(t,current|dict.fromkeys(PLACEBOS,make('STOP')),prior)
 
 
 def earlier():
@@ -58,6 +62,17 @@ class History(unittest.TestCase):
         self.assertEqual(d[WHOLE],d[COLD])
         self.assertNotIn(case['topic'],d[CLAUSE])
         self.assertNotIn(case['phrase'],d[THEME])
+
+    def test_cross(self):
+        h=earlier()['question']
+        other=make('coastal low | wave heights on buoys')
+        d=designs(TASK,{PAID:h,HIDDEN:other},[])
+        self.assertIn(h['topic'],d[TRAINED_TOPIC])
+        self.assertIn(h['phrase'],d[TRAINED_WORDS])
+        self.assertIn(other['topic'],d[TRAINED_WORDS])
+        self.assertIn(other['phrase'],d[TRAINED_TOPIC])
+        u=designs(TASK,{PAID:h,HIDDEN:make('STOP')},[])
+        self.assertTrue(u[WHOLE] and not u[TRAINED_TOPIC] and not u[TRAINED_WORDS])
 
     def test_status(self):
         data=dict(requests=np.array([['','yes','yes']]),match=np.array([[-1,-1,123]]),

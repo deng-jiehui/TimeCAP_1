@@ -6115,6 +6115,33 @@ bash run.sh value_daylessons.py review prepare
 bash ../event_replay7/ready_gpu.sh 1 3
 CUDA_VISIBLE_DEVICES=3 bash run.sh value_daylessons.py review compute --physical=1
 bash run.sh value_daylessons.py review finish
+bash run.sh test_daylessons.py
+```
+
+### 搜前不花、搜后不改以及同一件证据的复用
+
+日期提问法在获得新一轮校准分数前确定以下分析。
+
+- 在 B 段已到期的 791 次提案中，三个天气任务各 175 天。用自拟题目和短句时出现直接读数的次数按纽约、旧金山、休斯敦顺序为 85、125、152 次，仅使用原问题为 132、136、155 次。自主合计净改对 3 次，原问题 0 次，都是三训练种子净数量的平均值。其他任务没有非零修正。此处尚未进行反馈学习，不能归因于训练。
+- 给较晚的每个时点四次独立起草机会，分别用于四个消融，单组只使用对应的一次。除真实和隐藏反馈外，未训练对照完全不看示例。错配对照保持回执不变，将已到期的真值与相应的两份得失作为一组在同任务内重新分配，保持提案状态、能否修正和是否同一返回。单例没法错配。使用同一随机种子 2026，严格先打乱 B，再为每个时点取相同的两个近邻。相同提示的结果按完整内容散列复用。C1+C2、校准和尾段中四组分别有 4,224、4,100、4,112 个提案位置。其中新增的两个对照可以复用前两组的 103、117、161 个位置。
+- 每天对相同的 13 种请求，C1 用已完成 B 的自动查询估计按原领先类别的正负方向各采纳多少，C2 仅增加已到期 C1 的自动查询，校准及尾段再加入 C2。估计使用概率损失的一次项与二次项之比，截断于 0 到 1，每个方向至少 12 天。语义相同按阅读器输入去重，最多每天一票。逐步更新阅读器时只用更早自动组。由此相同日期买到同一段，支持程度与采纳不因是谁提出而变。
+- 以 C1 和 C2 顺序回放的实际回报学习是否值得先付费。对同日历史原概率相近与全部过去两种估计均能降低概率损失、且无净伤害时才有正价值。无查询与保留原预测都为零收益。主方法仅用真实反馈下的完整查询，未提交或价值不足直接不查。对方可以按自己的判断从任务问题、问题加摘要、问题加竞争类别三者中选择或放弃。另按主方法精确匹配买入日期并在这些天选最有价值的自动请求。搜索池、一次付费、一段上限 880 字符、同一阅读器相同，不等同于生成模型调用和词数相同。独立选自动或自主、在自动放弃时补位、强制订购、不能缩减修正都是单列对照。
+- 一种遮蔽保留检索记录但将外部增量置零，另一种要求 9B 真正重读同日同一返回的发布时间、机构和标题，不提供正文，原有系数不变。后一项检验正文在固定阅读流程下的贡献。两种都保留原始预测问题、口径和目标时段。代理性或不相关的回答不强制改变原概率。另有一个主动拒绝和格式无效都改用基本问题的强制检索对照。
+- 四组四格分析均以全部日期为分母。前两组拆开主题和搜索短句，在真正购买及全部有效提案上分别估计。后两组在两种提案都完整时交换有反馈和隐藏反馈的主题与短句。交叉拼接不保证自然，解释为已生成字词的替换效应。每一组的四个方案都没有有效提案时保持原预测。除三项原有基线外共 54 种干预，成对比较和 12 项四格主效应及交互分别作多重比较校正。原训练尾段只生成预测。使用相同日期表、分块、三种子及保留规则。共通过 1,317 项单元测试。以下包含未结束的阶段。
+
+```bash
+bash run.sh value_dayblind.py cost prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dayblind.py cost compute --physical=0
+bash run.sh value_dayblind.py cost finish
+bash run.sh value_dayblind.py cal prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dayblind.py cal compute --physical=0
+bash run.sh value_dayblind.py cal finish
+bash run.sh value_dayblind.py review prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dayblind.py review compute --physical=0
+bash run.sh value_dayblind.py review finish
 bash run.sh value_daychoices.py teaching cost prepare
 bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_daychoices.py teaching cost encode --physical=0
@@ -6122,5 +6149,32 @@ bash run.sh value_daychoices.py teaching cost search
 bash run.sh value_daychoices.py teaching cost inspect
 bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_daychoices.py teaching cost read --physical=0
-bash run.sh test_daylessons.py
+bash run.sh value_daytrade.py fit
+bash run.sh value_daytrade.py cal
+bash run.sh value_daytest.py committed cal prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daytest.py committed cal encode --physical=0
+bash run.sh value_daytest.py committed cal search
+bash run.sh value_daytest.py committed cal inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daytest.py committed cal read --physical=0
+bash run.sh value_dayheader.py cal inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dayheader.py cal read --physical=0
+bash run.sh value_daytest.py cal
+bash run.sh value_daytrade.py review
+bash run.sh value_daytest.py committed review prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daytest.py committed review encode --physical=0
+bash run.sh value_daytest.py committed review search
+bash run.sh value_daytest.py committed review inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daytest.py committed review read --physical=0
+bash run.sh value_dayheader.py review inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_dayheader.py review read --physical=0
+bash run.sh value_daytest.py review
+bash run.sh value_daytest.py factor
+bash run.sh test_daytrade.py
+bash run.sh test_daytest.py
 ```
