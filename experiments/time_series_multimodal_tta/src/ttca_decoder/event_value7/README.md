@@ -5629,3 +5629,40 @@ bash run.sh value_wordwire.py editions
 bash run.sh value_wordwire.py discussion_posts
 bash run.sh value_airedwords.py KGO
 ```
+
+### 让模型在较早一段历史中检查自己想问的新闻
+
+按相同历史和当前预测分开提问。生成只在训练时执行，应用时按当前首选类别、竞争类别和历史价值选已学查询，并保留不查的选项。这不代表每个时点都重新生成词，或模型能凭词频自行证实报道。
+
+- 有效的六个任务，按类别的每个有序对分别寻找直接前兆、间接原因和误报条件。60 个初稿位置，先自由提出一个主题，再写检索词。最初固定四个不同英文词。29 个停止、6 个主题因含数字被拒、25 个写词，12 个词组符合严格格式。保留严格组。另以相同主题放行指数名称与阈值中的数字，继续禁止年份。仅对 6 条新放行的主题执行之前没有的写词，复用其余结果。对原始输出取 1–6 个不重复检索词，24 条有效、5 条合并重复或连接词、2 条格式失败。另 29 条没有主题。
+- 原拟合期按结束时间隔离成四段。前两段形成经验，后两段顺序检验修改后的查询与决定要不要采纳。三项天气每项分别为 173、175、116、117。两项金融各 113、114、76、77。阳性率为 36、38、25、26。此处的分段不是重分测试集。边界未结算行不能当作更早的反馈，死亡率一项继续作负对照。
+- 只从第一段确定每个渠道有历史支持的常见词，并按对原预测两类残差差的关联及前后稳定性排序。语义对照用本地 Qwen3-Embedding-0.6B，按题意和待验证方向检索相同词表。对任一主题还可以用早期同现和收益扩词。模型自行写出的词没有这个词表限制。初稿每个问题在第二段与不查、同词数的统计、语义和扩词策略逐一比较。每个真实词表返回各个时点和各个机构的实际提及频次，除以同一来源同期的可检索词数。先扣除原预测和篇幅可以解释的部分。未覆盖和覆盖但零次提及分别登记。完全没有命中时保留原概率。
+- 给第二轮选题和写词者的结果包括命中日期数、相对保持原预测的半布里尔损失节省和净改对数。分别隐藏、取反或给出第二段的真实得失。隐藏时仍见词表、覆盖和早期统计候选，因而这衡量给出已结算得失的增量。另对照纯数值、只用语义、同一选题用统计扩词。这里固定搜索引擎、词频读者的训练算法、原有第一自动预测和 9B 解码参数。四格消融沿用同一批样本。此轮仍是训练期的候选研究。全套回归测试 1,215 项通过。
+
+```bash
+bash run.sh test_clippingdesk.py
+bash run.sh value_clippingask.py idea prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_clippingask.py idea compute --physical=0
+bash run.sh value_clippingask.py idea finish
+bash run.sh value_clippingask.py words prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_clippingask.py words compute --physical=0
+bash run.sh value_clippingask.py words finish
+bash run.sh value_clippingseed.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_clippingseed.py compute --physical=0
+bash run.sh value_clippingseed.py finish
+bash run.sh value_clippingdesk.py
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_clippingstudy.py embed --physical=0
+bash run.sh value_clippingstudy.py fit
+bash run.sh value_clippingedit.py idea prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_clippingedit.py idea compute --physical=0
+bash run.sh value_clippingedit.py idea finish
+bash run.sh value_clippingedit.py words prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_clippingedit.py words compute --physical=0
+bash run.sh value_clippingedit.py words finish
+```
