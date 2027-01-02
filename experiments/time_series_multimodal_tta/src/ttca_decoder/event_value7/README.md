@@ -4823,3 +4823,54 @@ bash run.sh value_recurtrial.py details
 bash run.sh value_recurmerge.py cal
 bash run.sh value_recurmerge.py compare
 ```
+
+### 将外部问题从单个对象扩展到一组对象
+
+单个机场的观测和整座城市的降雨标签可能不同。先把问题改成「这个现象在同一组可观测对象中是否普遍」。复用前面每份报告对各对象后续事件的逐批预测，按指标分别求平均。只查一份当前报告，不允许把后来汇总的实际结果当成特征。预测时能估计的对象与后来确实有观测的对象可能不同。报告能否预估这一现象的描述统计只比较二者共有的部分。日期仍按原始资料截止时刻，不调整题目日期、答案或结算时间。
+
+- 在较早和较晚两段拟合记录，纽约「任意强度雨」的对象平均比例相对历史频率的平方误差减少 0.060、0.068。旧金山「中到大雨」则从 +0.003 到 −0.004。检验的是外部观测本身。用于提问的数字只取最早段，不含后段这些诊断数值。
+- 最早段分成前后两部分，分别估计已结算的群体现象扣除原预测可解释部分后，和两类残差差值的关联。原提案都用旧的隐藏反馈版本。让 9B 为相反两种结果分别写自然语言描述。用 Qwen3-Embedding-0.6B 与外部事实表匹配，取相关度差、减去均值并按绝对值之和标准化。相同问法直接抵消。三种反馈共 180 个提示。真实组 60 个位置中 9 次明确放弃，正反配对后 10 个位置缺一侧，12 个位置相消，另 6 个没有够用的记录。两边共享题目，60 个位置不能视为 60 个独立样本。
+- 先在最早段第一部分估计原预测对该指标的解释量，再在第二部分比较按原估计与加入外部报告后的平方损失，供写词者修订查询。主组、隐藏、错配反馈可继续写词的位置为 32、10、34。七种条件 204 个位置用 190 条不同提示，主组 32 个都有合格回复。按报告及可检索字段匹配，保留前三项。并用同样的原文向量、早期关联和报告表现建立自动对照。全库自动还能选择任一单个指标的两个方向。查询的对象是当时可见的观测、预报、行情和周报。未证明报告包含语句中涉及的所有额外条件。
+- 每个拟合后段的时间块仅从已结算样本估计两个量，群体现象向对应类别提供多大增量，以及当前报告对该现象可预测部分的可信比例。后者限于 0 至 1。最后由更早的历史概率损失和净改对数决定是否查询和读后保留。再做直接用标签学习方向、按训练时点错配外部监督、同一天和同交付量的对照。
+
+| 全部校准时点，七项等权 | 查询 | 交付 | 修改概率 | 宏 F1 % | 主组差及 27 项校正区间，百分点 |
+|---|---:|---:|---:|---:|---:|
+| 9B 选题和搜索词 | 169 | 169 | 141 | 77.041 ± 0.616 | — |
+| 强自动基础 | 0 | 0 | 0 | 77.242 | −0.202 [−1.433, +0.635] |
+| 全库自动 | 367 | 364 | 331 | 77.706 ± 0.645 | −0.665 [−1.986, +0.302] |
+| 同日同交付自动 | 169 | 169 | 156 | 77.408 ± 0.671 | −0.368 [−1.498, +0.232] |
+| 统计选题和写词 | 244 | 242 | 192 | 77.443 | — |
+| 统计选题、9B 写词 | 253 | 251 | 208 | 77.522 | — |
+| 9B 选题、统计写词 | 169 | 169 | 99 | 77.300 | — |
+
+与同日自动比较，169 次都匹配到相同费用，底层记录均为 42,436。改对 2、改错 6，精确 p=0.289，三种子差均为负。实际查询只在两项金融任务发生。主组标普 44.386、日经 65.303，对应强自动基础为 46.650、64.453。其余五项分类沿用原预测。相对固定常规 +1.229，校正区间 −0.913 至 +3.788。把这轮查询加到旧组合，78.140 → 77.934，差 −0.206 [−1.159,+0.453]。不替换原组合。
+
+选题、写词平均生成效应 −0.312、−0.090，历史反馈效应 −0.210、−0.116。六个效应的校正区间均包含零。一个失败例子是两种相反结论都在询问有无排除小雨的降雨报告。将语句相似度直接相减，会使问题消失，或者因微小措辞差异给未提到的雪很大权重。原始问题、组合系数和检索记录分别见 `paired_sources/cross_report/breadth`，比较见 `diagnosis/contrast/breadth/factor` 和 `diagnosis/contrast/breadthunion/paired`。
+
+```bash
+bash run.sh test_reach_surveys.py
+bash run.sh value_reach.py learn
+bash run.sh value_reach.py audit
+bash run.sh value_reachask.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_reachask.py subject --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_reachask.py embed --physical=0
+bash run.sh value_reachask.py finish
+bash run.sh value_reachcontrast.py
+bash run.sh value_reachwrite.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_reachwrite.py write --physical=0
+bash run.sh value_reachwrite.py check
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_reachwrite.py embed --physical=0
+bash run.sh value_reachwrite.py finish
+bash run.sh value_reachmenu.py
+bash run.sh value_reachread.py
+bash run.sh value_reachcost.py cal
+bash run.sh value_reachtrial.py cal
+bash run.sh value_reachfactor.py
+bash run.sh value_reachtrial.py details
+bash run.sh value_reachmerge.py cal
+bash run.sh value_reachmerge.py compare
+```
