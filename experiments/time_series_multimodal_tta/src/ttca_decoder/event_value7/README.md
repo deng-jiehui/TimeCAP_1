@@ -6046,3 +6046,33 @@ bash run.sh test_linevalue.py
 |换成自主检索、换成自主解读|−0.202|+0.205|+0.344|
 
 最后一行检索区间 [−0.566, 0.068]，解读 [−0.029, 0.528]，交互校正后 [−0.068, 1.037]。仅换自主解读和仅换自主检索的方向相反。直接用历史句子是额外对照，日经 +2.323、标普 −0.426，其余五项不变。日经 66 次下单都使用同一对片段，内容涉及价格增长和企业个股等，无法证明可迁移。配对后胜过弱对照不足以支持搜索不可替代。
+
+### 从共用少数问法改为在每个预测时点提问
+
+上一轮 reverse_cases 的训练尾段已按 41 组封存 1,071 条预测，无后段评分。下面的 A、B、C1、C2 是原训练最早六成内部既有的有间隔时间段，均使用已有预测。A 与 B 包括负对照共 1,633 个时点，另有 C1 与 C2。A、B 交界和后续交界只保留当时已经到期的案例。两次生成同一主题并不保证取回有用材料。例如双向问题试验的校准段，旧金山实际使用的 190 次均提出同一大气河问题。
+
+- 用 9B 对 A、B 内可用六任务全部 1,572 个时点逐次提问。每条只给历史摘要的前 620 字符、已有常规字段名称、三种子共识的首选与另一可能类别及其平均概率、原任务口径。没有当日检索返回，不告知未来日期或结局。输出自由的主题和具体搜索短句，也可放弃。相同主题与短句、无法解析和主动停止分开记。单凭提问不同不能证明有收益。
+- 最初自动比较包括单独原问题、原问题加历史摘要和原问题加两种可能的类别与判定规则。每次只取可见正文中最高余弦相似度的一段，举证上下文在同一份材料内扩展到不超过 880 个字符。完全相同段落只留较新的一份。仅旧问题加主题、仅加检索短句以及都加入的三组是早期回放选项。查询计一次，各候选都需要产生真实返回。标题不能代替检索正文。没有正文则保留原概率。
+- 所有方法共用原 9B 阅读器。给原问题、截止及目标区间、判定口径、发布机构、标题和返回片段，不告诉它搜索词和方法。相同提示只读一次。在每类的强弱信号、相似但不可区分、无关或时段不合之中判定。最后两类获最高概率则退回初始预测。首个反馈只用 A 段自动返回学习读数与原预测之间的关系，在 B 段计算回报。相同一天多种查询交回同一段时只给一次拟合权，同一天权重合计为 1。每类强、弱信号分别记 1 和 0.5，扣掉类均值及根据原概率可预期的部分，剩余方向只学一个非负缩放，先在早期取 Fisher 一步估计，最大对数几率位移为 log 2。预设的零增量操作始终可用。1,302 个单元测试通过。
+- 以下为第一阶段的复现顺序。脚本按已有输出校验并继续。此提交时来源阶段正在执行，完成标记、样本费用及分析另核。
+
+```bash
+bash run.sh value_daydraft.py prepare
+bash run.sh value_daydraft.py compute
+bash run.sh value_daydraft.py finish
+bash run.sh value_daylookup.py preset source prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daylookup.py preset source encode --physical=0
+bash run.sh value_daylookup.py preset source search
+bash run.sh value_daylookup.py preset source inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_daylookup.py preset source read --physical=0
+bash run.sh value_daylookup.py open source prepare
+bash run.sh value_daylookup.py open source encode
+bash run.sh value_daylookup.py open source search
+bash run.sh value_daylookup.py open source inspect
+bash run.sh value_daylookup.py open source read
+bash run.sh value_dayanswer.py preset
+bash run.sh value_dayanswer.py open
+bash run.sh test_dayanswer.py
+```
