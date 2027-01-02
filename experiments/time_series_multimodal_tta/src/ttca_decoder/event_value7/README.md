@@ -4874,3 +4874,44 @@ bash run.sh value_reachtrial.py details
 bash run.sh value_reachmerge.py cal
 bash run.sh value_reachmerge.py compare
 ```
+
+### 固定 9B 输出，区分相关性和作用方向
+
+保留上述 180 条选题提示和 190 条不同的写词提示及回答。将正反两个问题中较高的相似度用于衡量关注程度，扣除有历史观测的各项均值，只留正部分。由两段更早记录中现象与类别残差差值的平均关联估计方向。只训练发生变化的读取规则，保留原始检索候选、日期约束和对照预测。先固定已付费查询，再单独重学是否付费以及选择哪种查询。两轮均未更新 9B 权重。
+
+| 七项等权，校准 1,067 个时点 | 宏 F1 % | 比较对象 | 差值及 35 项校正区间，百分点 | 改对 / 改错 |
+|---|---:|---|---:|---:|
+| 固定旧请求，只改解释 | 77.099 | 原方法 77.041 | +0.058 [−0.148,+0.308] | 1 / 0 |
+| 同时重学请求 | 77.451 ± 0.440 | 固定旧请求 | +0.353 [−0.522,+1.588] | 7 / 9 |
+| 同时重学请求 | 77.451 | 固定常规 75.812 | +1.640 [−0.111,+3.879] | 21 / 21 |
+| 同时重学请求 | 77.451 | 强自动基础 77.242 | +0.209 [−0.526,+0.950] | 8 / 11 |
+| 同时重学请求 | 77.451 | 同日同费用自动 77.706 | −0.254 [−1.105,+0.440] | 8 / 14 |
+
+主组和同日同费用自动各 363 次请求，均交付 360 次，底层记录各 42,627，修改概率 337、330 次。主组 37 个时点至少一个种子的分类变化。与匹配自动对照的精确 p=0.286。自由安排的全库自动请求 367 次，宏 F1 也是 77.706。宏 F1 按任务和类别等权，改对改错按样本多数表决，两者可不同向。统计/统计、统计/9B、9B/统计、9B/9B 四格分别 77.443、77.522、77.519、77.451。选题生成、写词生成的平均边际值为 +0.003、+0.006，向二者提供历史反馈的边际值为 +0.073、+0.032。四者的校正区间均包含零。加入原组合得到 77.902，对原组合 78.140 为 −0.238 [−0.759,+0.280]。不采用。三种子是基础预测器的不同训练种子。开发期结果包含多轮尝试，不构成独立验证。
+
+原始逐项结果见 `trials/focus/cal`，配对与交互见 `diagnosis/contrast/focus/factor`。复用前一节产物。
+
+```bash
+bash run.sh test_focus.py
+bash run.sh value_refocus.py
+bash run.sh value_focusread.py
+bash run.sh value_focuscost.py cal
+bash run.sh value_focustrial.py cal
+bash run.sh value_focusfactor.py
+bash run.sh value_focustrial.py details
+bash run.sh value_focusmerge.py cal
+bash run.sh value_focusmerge.py compare
+```
+
+### 将 9B 提到的通胀新闻落实为可追溯的历史记录
+
+此前 60 个问题位置中有 12 个提到通胀。增加[克利夫兰联储历史即时预测](https://www.clevelandfed.org/indicators-and-data/inflation-nowcasting)的[按月数据](https://www.clevelandfed.org/-/media/files/webcharts/inflationnowcasting/nowcast_month.json?sc_lang=en)，按发布日期截取 2018-12 到 2022-01-06，共 780 个日期、5,146 条估计及 144 条实际公布值。区分消费价格、核心消费价格、个人消费支出价格和核心个人消费支出价格的季调月环比。仅用条目自己的日期。图表插入额外轴标签，直接按序号对齐会把一些公告移到发布日前。按纽约当地当日结束再延后 24 小时，严格早于预测时刻才能使用。
+
+对其中 36 条消费价格公布值，发布时间所在日期均与原定日历一致，按[费城联储当月历史版本](https://www.philadelphiafed.org/surveys-and-data/real-time-data-research/pcpi)的同版两个月指数算出的涨幅都与记录吻合。该检查不证明其他三个序列及逐日估计都未事后修订。原站可能滚动更新，下载内容须与记录的摘要一致，若变化需有原版归档或另行建版。校验表见 `price_notices/editions.csv`。数据覆盖和核对结果本身不能说明预测有改善。
+
+```bash
+bash run.sh test_vintage.py
+bash run.sh value_vintage.py acquire
+bash run.sh value_vintage.py check
+bash run.sh value_vintage.py seal
+```
