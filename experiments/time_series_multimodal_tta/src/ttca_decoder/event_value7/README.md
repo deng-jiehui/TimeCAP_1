@@ -4428,3 +4428,54 @@ bash run.sh value_witnesstrial.py cal
 bash run.sh value_witnessfactor.py
 bash run.sh value_witnesstrial.py details
 ```
+
+### 同步分钟后，比较相同问题和不同检索词
+
+上一次等量比较把 75 个已查询时点变成了原样回退。改为事前按报表序号对应，重复对象优先对齐，其余按返回顺序配对。锁住原来 77 天的请求、每个问题、历史模型与保留规则。只比较发布时间、是否有完整记录及已训练的支持范围，在读数前取相同的分钟位置。共有分钟要达到原窗口一半，且前后五个位置都有记录，整组才能读。共同的指数背景与之前交易日统计保持不变。未改数据的 1,288 份记录重建了原来的特征和概率。未重新推理 9B、未改选题。该干预检验已有查询的机制，不能当作一次新验证。可用性与历史模型为共享索引成本。
+
+- 单独匹配同日自动组时，双方各收到 178 份，61,794 条分钟记录。原先的 +0.314 个百分点不变。让五组同时读相同的时段，均可保留全部 77 天，每组实际 154 份、54,627 条。其余六项未发起问题，保留原预测。以下平均仍针对全部七项。
+
+| 五组同步的训练校准比较 | 宏 F1 | 自主减对照，百分点 | 组内校正区间 | 改对 / 改错 | 精确 p |
+|---|---:|---:|---:|---:|---:|
+| 自主组 | 77.501 ± 0.755 | — | — | — | — |
+| 同日自动 | 77.177 | +0.323 | −0.521 至 +1.259 | 3 / 1 | 0.625 |
+| 保留问题，自动选择报告对象 | 77.625 | −0.125 | −0.585 至 +0.118 | 0 / 1 | 1 |
+| 用题目本身作搜索词 | 77.530 | −0.029 | −0.354 至 +0.191 | 1 / 0 | 1 |
+| 同样的报告对象，自动选事件 | 77.359 | +0.142 | −0.215 至 +0.530 | 1 / 0 | 1 |
+
+自主组保持 22 次，更改概率 55 次，3 个时点有分类变化。数值按未四舍五入的值计算。相对强自动起点 +0.258，校正区间 −0.135 至 +1.047。这一步消除了当日实际读数数量不同的解释，但仍无证据说明搜索词更好。保存了每个时点的分钟掩码和对象编号，见 `witness_probability/synchronized`、`diagnosis/contrast/witnessminutes/dose`。
+
+```bash
+bash run.sh value_witnesssync.py
+bash run.sh test_witnesssync.py
+bash run.sh value_witnessbalance.py cal
+bash run.sh value_witnessbalance.py compare
+```
+
+### 把一个问题交给两个不同的报告对象
+
+[ForecastGym](https://arxiv.org/abs/2611.23045)讨论了重放冻结检索记录、分开比较检索与推理的必要性。[WorldReasoner](https://arxiv.org/abs/2606.11816)关注证据是否有效和正确预测的依据。这里改查同一个外部事件在两个对象上有何不同。历史预报器和资料库沿用上一轮。需要验证的是模型写的搜索词能否找到更好的参照对象，不能把两个地区或资产的差异解释成因果效应。
+
+1. 在索引环节同步各对象的记录时间。按已发布的时间戳和字段是否完整取分钟交集。若不满足原读取条件，按有效分钟数从少到多剔除对象，平分时按目录顺序，直到满足或不足两项。只投影发生变化的输入，复用之前每个时间段的预报系数和历史排序，不重训。两个问题只要在同一日购买，同一服务内拿到的两份报告就使用相同分钟。原始时钟表中第一阶段与第二阶段合并在 fit 内，索引的 early 一行恒为零。实际实验分段由原有的顺序样本编号决定。
+2. 9B 根据原任务定义提一个想核实的事件，用两组自由搜索词分别查找目标和参照，允许停止。既可指名对象也可写自然表述。事件原文完全相同则优先对应，否则使用语义最近的代理。对象按提到的代码优先、语义距离其次，要求两个结果不同，明确指名同一个对象则放弃。按最优可用项顺序返回，若前项缺失可能返回邻近对象。首轮 60 个位置，7 次停止，53 次成对搜索，24 次两边各含一个可用代码，8 个事件与目录描述直接相同。
+3. 保持已知预测相同，用过去经验分位数把两份读数转成可比较的量，分别扣除原预测可解释的部分。再用较早记录拟合由参照读数解释目标读数的系数，岭惩罚为 8。用目标读数剩余部分更新预测，每类对数改变量至多 ln(2)。只有一份的对照严格还原旧单项读取器。对比只看参照、两项平均、直接相减、错配的预报与历史频率。
+4. 第一段拟合期共 11,154 个事件与有序对象组合，加入不同检索顺序后为 11,261 个问题。每项按时间前推，训练结果须在每批开始前已可见。同一事件在不同对象上的对比相较于不查询、仅看目标资料的概率损失减少量，以及净纠正数和原指定对象的返回率，组成反馈。选题看各事件，写词看每个对象分别担任两种角色时的得分。完全隐藏或错配反馈仍见实际题目和原匹配。更新提示不等于修改模型权重。
+5. 用后段独立估计是否购买和是否采用，冻结后比较自动全体有序对象、同样日程与同样事件的自动组、移除关键词、保持对象与替换参照、隐藏及错配反馈、强制查与强制用。所有自动组可保留原预测。另检验该步骤是否能在先前冻结的联合检索后增加价值，分别报告新增分量和总量。没有新的独立验证样本。
+
+```bash
+bash run.sh test_gaugeread.py
+bash run.sh value_gaugetape.py
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_gaugeask.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_gaugeask.py phrase --physical=0
+bash run.sh value_gaugeask.py list
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_gaugeask.py encode --physical=0
+bash run.sh value_gaugeask.py route
+bash run.sh value_gaugescore.py
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_gaugeupdate.py subject --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_gaugeupdate.py topic_vectors --physical=0
+bash run.sh value_gaugeupdate.py inspect
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_gaugeupdate.py phrase --physical=0
+bash run.sh value_gaugeupdate.py list
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_gaugeupdate.py vectors --physical=0
+bash run.sh value_gaugeupdate.py search
+```
