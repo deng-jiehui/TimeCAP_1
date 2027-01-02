@@ -4915,3 +4915,37 @@ bash run.sh value_vintage.py acquire
 bash run.sh value_vintage.py check
 bash run.sh value_vintage.py seal
 ```
+
+### 先检查一个现象，再找第一条解释不了的内容
+
+开发期登记，以下方案在查看本轮校准分数前固定。继续保留常规背景和此前强自动起点。仍按训练早段拟合案头问题、后段逐批学何时付费和是否采纳的顺序执行。每个候选只涉及一个或两个外部读数，可以都不查。两个读数必须来自不同的台站记录、工具或指标，可能同属一家发布机构。不同对象不保证统计独立。
+
+1. 列出每个时点允许看到的字段。消费价格等四个指标各增加当月估计、同月上次以来和首次以来的变化、上月仍未公布时的估计、上一次实际公布的涨幅及其与公布前最后估计的差。估计限五日内、已公布值限 35 日内。比较两个版本计两份。全部日期用档案中的可用时间，严格早于预测截止。未发布不置零。案头阶段需要早段至少 32 次有效记录，且在其前后两部分各有至少 16 次并且有变异。新增 24 个字段均能进入两项金融任务。其余任务没有足够早期记录，不可用它们写反馈。
+2. 分别估计每个读数与原预测无法解释的两类别残差差值之间的相关性。反馈按同类指标对报告对象取等权平均。九十亿参数模型在 60 个位置分别看真实、隐藏或移位的数字，给出自由选题或拒绝。按文本向量相似度找到一个报告对象的一项读数。第二轮将第一条的内容从其他读数中回归掉，提供剩余关联，并让同一模型自主写追问的检索词。它还可以拒绝。用同一词表、不同反馈方式以及无语言生成的数值策略作交叉消融。实际用于匹配的自由词不限制为预列指令。没有在本轮更新 9B 参数。
+3. 第一轮共 180 条不同提示。真实反馈 60 个可解析，隐藏反馈 39 个可解析、3 个明确停止、18 个不合格式（其中包含用其他句式表示的拒绝）。第二轮有 336 个可提问位置和 291 条不同提示，主组 54 个可解析，其余六个没有合格第二对象。各类提示只生成一次。相同的历史分数会重复出现在多个提示中。
+4. 在每个较晚的拟合块前用已结算样本学习读数的秩分数和给定原预测的剩余量。第二次对第一条做条件回归。重复或常数的第二条没有额外证据。学习各自对分类概率的修正，合并后的对数概率增量每维最多 log 2。按更早的实际纠错和概率损失决定是否购买，按读到的方向决定采纳比例。另以同样第一条为起点，评估第二条在该方向有没有额外回报。只有第一条已到且追问有额外价值才付第二次费用。天气、金融与医疗共用这套规则。
+5. 主组预订 282 个首查，45 个计划追问均属于纽约，按第一条的方向决定是否执行。全库自动为 369 和 253。做自主安排和固定同日预算两种比较。后者会看已安排的次数，匹配实际交付还会看目录可用性，只能作诊断。强自动可以选择全部单项以及每项之后按历史关联最强的其他对象，两个方向的相关性取绝对值较小者，同号优先。另报单项、停搜、遮蔽、过期资料和无通胀读数等消融。原始训练期校准已多轮用于开发。只报告本轮预先指定的比较，不能据此证明泛化。
+
+**语义边界。** 主组 36 个金融选题全部提到通胀。追问涉及 18 条雷达、7 条股指期货和 29 条央行记者会或演讲。当前小目录只有地面观测、天气预报、基金、通胀和少量周报。自由词可以落到近似读数，但不能说真正取到了上述雷达、合约或讲话。此版用于量化这种失败。即使按可用性完全对齐，也不能把近似匹配收益解释为回答了原问题。目录见 `paired_sources/cross_report/readings`。预订锁定在 `requests/cal`。
+
+```bash
+bash run.sh test_wire.py
+bash run.sh test_wireread.py
+bash run.sh value_pricewire.py
+bash run.sh value_wirelearn.py
+bash run.sh value_wireask.py subject prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_wireask.py subject compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_wireask.py subject embed --physical=0
+bash run.sh value_wireask.py subject finish
+bash run.sh value_wireask.py phrase prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_wireask.py phrase compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_wireask.py phrase embed --physical=0
+bash run.sh value_wireask.py phrase finish
+bash run.sh value_wiremenu.py
+bash run.sh value_wireread.py
+bash run.sh value_wirebuy.py cal
+```
