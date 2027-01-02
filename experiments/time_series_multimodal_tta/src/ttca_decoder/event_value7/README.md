@@ -6472,3 +6472,31 @@ bash run.sh value_cluegrade.py audit
 bash run.sh test_cluereplay.py
 bash run.sh test_cluegrade.py
 ```
+
+### 按提问里反复出现的对象补录可追溯材料
+
+在 B 中，自主提问两段同时写明 BOJ 和 Bank of Japan 的 102 个时点，原来只有 9 份所读文字提到任一名称。追溯全部合法候选，比只看第一篇多出两个可分开的因素。
+
+[日本央行英文讲话目录](https://www.boj.or.jp/en/about/press/koen_2020/index.htm)、[议息会议纪要目录](https://www.boj.or.jp/en/mopo/mpmsche_minu/minu_2020/index.htm)和[意见摘要目录](https://www.boj.or.jp/en/mopo/mpmsche_minu/opinion_2020/index.htm)按年份登记发布。以 2020 年 12 月同一次会议为例，摘要和[会议纪要](https://www.boj.or.jp/en/mopo/mpmsche_minu/minu_2020/g201218.htm)的发布日不同，不能回填到开会当天。只抓主文件，图表附录和参考文献里的外链不当主文。2019–2021 三个年份的目录在所选日期内共列 132 份。使用目录发布日期与文件版次的较晚者再加 36 小时，这是保守的近似时钟，不能证明真实可下载的最早时刻。第一次提取通过 119 份，封面字间距恢复 11 份，一份仍无法按英文机构名确认，一份版次过晚。共收入讲话 86、纪要 23、摘要 21，2,169 页，提取 4,146,988 字符，分为 22,700 个可检索片段。保留原始文件及全文在本地，不保证图表或排版能由文本解析完全还原。
+
+|102 次同一提问的候选范围|完全按旧窗口|沿用每个时点原放行条件，允许查询最近七日|
+|---|---:|---:|
+|原库中有该机构发布的文件|6|47|
+|补录后有该机构发布的文件|27|76|
+|原库的机构、标题、全文或时事摘要任一处出现名称|17|58|
+|加入新正文以后任一处出现名称|37|81|
+
+旧系统原部分先按任务已放行的档案取记录，再限定最近一天和预测跨度中较长者。时事摘要仍沿用原七日窗口。扩展老资料时只能从当时已经放行且可核验的原文中寻找，不能把已过期的预警重新放行。新资料与老资料受对应的时钟限制，不能按任务指定哪篇必读。全库某处有名字、第一份读物提到名字、能够预测第二天的方向分别统计。这张表只衡量可查范围。相对常规或自动的优势仍需在同一批提案与可用文章数下检验。
+
+以下依次登记来源、提取、核验和查找候选。首步可加 --offline 在本地验证。单元测试 1,390 项通过。
+
+```bash
+bash run.sh value_meetingshelf.py collect
+bash run.sh value_meetingtext.py extract
+bash run.sh value_meetingverify.py recover
+bash run.sh value_meetinggap.py audit
+bash run.sh test_meetingshelf.py
+bash run.sh test_meetingtext.py
+bash run.sh test_meetingverify.py
+bash run.sh test_meetinggap.py
+```
