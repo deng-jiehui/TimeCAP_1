@@ -6412,3 +6412,28 @@ bash run.sh value_clueprior.py B
 bash run.sh test_daymargin.py
 bash run.sh test_clueprior.py
 ```
+
+### 按照实际阅读内容检查交付问题
+
+在 B 的 822 个时点中有 31 个负对照。按 A 已到期的自动返回拟合，同一 9B 的改写正文直接用时有 420 次改概率，累计收益 +0.446、净改对 +2.67。单独核对量为 +1.522、−2.67。联合时 132 次判断冲突需要保持原预测，实际 349 次改概率，累计 +2.772、净改对 +0.67，其中休斯敦贡献 +2.184 和 −0.33。原问题的自动正文为 +0.381、0，第一次提问正文为 +0.413、+3。联合多查一个量，不能直接拿这张表证明优势。对 791 条回执做错配时，有 781 条换了来源记录。收益本身可相同，不能把来源不同计成模型收到不同分数。
+
+**专名检查。** 对两个部分同时点名的机构或地点查找其字面形式。只检查全大写缩写、连续大写开头的专名以及两段写出的名称和首字母对应。不使用词典，不以此删样本。日经 114 个提案里有 102 个同时写到 BOJ 和 Bank of Japan，在机构、标题和当次读到的正文中只出现其一就算命中。单用题目、单用词、合用分别仅 9、10、9 次。114 个合并查询中美联储理事会发文 36 份、日本央行 8 份。即便提案写明了对象，无约束的向量近邻可能返回其他央行的公告。相反，纽约 159 个重复写 NYC 的提案合用命中 76 份，但有方向的却有 122 份。缩写缺失与材料无关是两件事。对标普未检出两段通用的相同专名，不能用本项估计错配比例。
+
+**在 C1、C2 上冻结要问的问题。** 每个可用时点保留真实回报、只有回执、错配回报和无案例时的完整检索。对前两组再分别只查话题、只查关键词，另做两组交叉拼接，只改变话题或只改变检索词。只要其中一方拒绝，交叉不产生请求，不补造另一方的查询。最终四格比较在共同可用时点执行，其他时点一律保留共同起点，按全部样本计分。另保留真实拒绝差异在内的全策略对照。读数查询与文本查询分别计费。
+
+另将同一历史提问下新增新闻额外填补和挤掉旧材料分别入账，固定旧读者时未换材料的收益必须逐项相等。再拟合的收益单独列，不能归到当前文章。以下有部分步骤待运行，1,366 项单元测试通过。
+
+```bash
+bash run.sh value_clueanchor.py audit
+bash run.sh value_wireeffect.py audit
+bash run.sh value_cluetrial.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_cluetrial.py encode --physical=0
+bash run.sh value_cluetrial.py search
+bash run.sh value_cluetrial.py inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_cluetrial.py read --physical=0
+bash run.sh test_clueanchor.py
+bash run.sh test_wireeffect.py
+bash run.sh test_cluetrial.py
+```
