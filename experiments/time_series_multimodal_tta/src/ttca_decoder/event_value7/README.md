@@ -5035,3 +5035,36 @@ bash run.sh value_repack.py cal
 bash run.sh value_subfactor.py
 bash run.sh value_repack.py details
 ```
+
+### 按既有预测的误差学习有方向的触发条件
+
+上一版只有 23 个位置具备两条可学习资料，主组没有实际追问。此处先看一个可重复回答的问题是否值得付费。首轮选题阶段产生自由语言问题。写词者在候选结果上明确测量方向。实际付款只取一项条件，不要求模型现场猜未来数字。
+
+- 在每个可学习的服务中，把单位和字段相同、早期发布记录充足的对象编成一组。只读上个服务时点以来的更新，一个机构的多次等价提问不累加。某类只有一站或一个指标时同样处理。先按各对象过去的秩标准化，用先前的原概率及其平方估计可解释的部分，剩余量截到正负 2 内再对可用对象求平均。方向看这个平均剩余量高于或低于零。不能把“比原预测条件下预期的值更高”说成“比昨天更高”。
+- 对类别 A → B，只保留预定方向上的偏差。估计一个非负的费舍尔更新系数，修正 A、B 的对数概率分量，每边最多 log 2。最早段分两部分，第一部分拟合，已结算的第二部分向选题者提供两种方向合计的概率损失改善、改对和改错票数。三个种子的票不能当成独立样本。旧想法固定取上一版未给两步反馈的提案。选题者不知道校准时点的收益。
+- 9B 写自由主题，按语义召回最多 6 个可度量条件。写词者分别看到读数偏高、偏低的历史得失，写方向和自由关键词，或明确放弃。二次匹配只在本次召回中重排，另作全库重查。两步都提供真实、隐藏或错位反馈。纯统计方案依同一份回放排名，统计主题也能让 9B 写词。自动全库能在全部合格字段与两个方向中任意选择。复现仍使用同一个 9B 和 Qwen3-Embedding-0.6B，未改权重。
+- 后段按时间批次重估，分别学是否查询和取回后保留多少修正。先问在有界修正下至少一个种子是否可能从 A 变到 B。只允许历史概率损失和纠错两项共同支持的购买。学习的意愿乘以语义名次的倒数，重复命中取最大值。1,568 条不同规则在后段有 87 条通过总体条件，38 条历史净纠错大于零。全库自动直接使用意愿。一个规则可能有多个对象，实际费用仍按查过的记录统计。
+- 比较各自安排、同一时点、再匹配实际返回对象数和底层费用、再匹配对象编号。只有后两项查看目录可用性，均为诊断。另看同一字段只换方向、方向不变只换词序、原方案只拿第一个匹配、不用查询筛选、直接接受测量、遮蔽所有测量时的结果。条件的最终含义以实际返回字段为准，不能把问句提到而未返回的细节写进结论。所有样本保留，死亡率不训练，不用校准结果拟合这些规则。
+
+```bash
+bash run.sh test_eventsense.py
+bash run.sh value_eventsense.py
+bash run.sh value_sensepay.py
+bash run.sh value_senseask.py subject prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_senseask.py subject compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_senseask.py subject embed --physical=0
+bash run.sh value_senseask.py subject finish
+bash run.sh value_senseask.py phrase prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_senseask.py phrase compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_senseask.py phrase embed --physical=0
+bash run.sh value_senseask.py phrase finish
+bash run.sh value_sensemenu.py
+bash run.sh value_senseorders.py cal
+bash run.sh value_sensetrial.py cal
+bash run.sh value_sensefactor.py
+bash run.sh value_sensetrial.py details
+```
