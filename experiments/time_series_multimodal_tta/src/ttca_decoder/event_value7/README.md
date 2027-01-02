@@ -3336,3 +3336,38 @@ do
   CUDA_VISIBLE_DEVICES=2 bash run.sh value_boundaryask.py "$phase" embed --physical=0
 done
 ```
+
+### 核对搜索对象并把实际结果交回给 9B
+
+初始相关度在完整目录说明上混合词项和向量排名。目录标题同时提及所有返回值，导致拟合段 51 次“旧金山机场降水”指向圣何塞，39 次纽约降水概率指向纽瓦克的降水量下限，三次轮换判定也可能一致接受。保留这些误配。再以站点、统计量、变量的实际名称匹配，向量只在并列时决定先后。适配器拒绝小时级与非小时级、价格与期权价差、概率与降水量等混淆。某一种天气的子类不能代表全部降水，除非明确问到该类。仍用轮换字母的 9B 三次判定，对同一提问和字段只算一次。匹配表示符合规则与多数票，不能当成人工标注的真值。所有策略在当时可获得的相同资料上取值。
+
+- 第一次模型提出的 406 个原题只有 39 种。核实字段后，原题能回答 171 次，另写关键词能回答 175 次。拟合段纽约原题 54 次，净改对 −1.67 次，旧金山 60 次净零，休斯敦 57 次净改对 3 次。净次数先逐个训练种子算再平均。两项金融任务都没问到可实际返回的量。这些是拟合诊断，未用校准得分修补检索。
+- 固定较早的提问和匹配资料。每一笔已结算的尝试按相同日期原预测记分，未命中和不适用计零。把原问题和原关键词的结果、两期收益和改对改错数、以前在相似预测下评估的候选量，随当前预测交回 9B。用真实、遮掉得失、得失反转三组。三组均保留历史候选本身和命中次数，候选的构造用过历史表现，所以隐藏组只隔离显式反馈的价值。允许不搜、保持、改题和再次撰写搜索词。模型参数固定，这一步是推理时从已结算经历更新决策。固定自动方法同样能看齐全的早期反馈。这里测历史资料库的单项检索，未对当前互联网实时搜索质量作推断。
+- `matched`、`fields` 分别保留旧匹配和第一次修正。最后一步最早的两份 `quantity` 缺少适配器代码哈希，保留原件，并在 CPU 对全部 195 和 141 个提示的键、结果与逐行记录逐一校验后写出 `verified`。新环境直接写包含代码哈希的 `verified`。已缓存的 9B 判定没有重跑。
+
+```bash
+for phase in fit cal
+do
+  for step in resolve fields units
+  do
+    bash ../event_replay7/ready_gpu.sh 0 2
+    CUDA_VISIBLE_DEVICES=2 bash run.sh "value_boundary${step}.py" "$phase" --physical=0
+  done
+done
+bash run.sh value_boundaryfeedback.py cal plan
+for device in 0 1
+do
+  bash ../event_replay7/ready_gpu.sh "$device" "$((device+2))"
+  CUDA_VISIBLE_DEVICES="$((device+2))" bash run.sh value_boundaryfeedback.py cal "$device" --physical="$device"
+done
+for step in keyword seal embed resolve
+do
+  if [ "$step" = seal ]
+  then
+    bash run.sh value_boundaryfeedback.py cal seal
+  else
+    bash ../event_replay7/ready_gpu.sh 0 2
+    CUDA_VISIBLE_DEVICES=2 bash run.sh value_boundaryfeedback.py cal "$step" --physical=0
+  fi
+done
+```
