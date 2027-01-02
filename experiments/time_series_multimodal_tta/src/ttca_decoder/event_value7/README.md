@@ -3451,3 +3451,42 @@ bash run.sh value_anchorpath.py
 
 - 使用既有 1,067 个校准预测做无标签对账。四个节点逐样本、逐种子的最大概率差均为 0，类别和查询日程没有差别，调用分别 147、57、44、196 次。第二次查证的费用来自独立查询流水，前一轮输出中的 request 记录只保留首次查询。
 - 在 1,105 个拟合时点，四步产生 245 次请求，涉及 219 个时点。131 个时点平均概率有变化，27 个时点至少一个训练种子改变分类。纽约有 11 次问题指向了波动率指数，说明仅凭往期得分与语义相似度可能选错证据，不能把偶然相关解释为真实机制。校准期纽约的首问均为区域降水预报。各时间段分开记账。原训练期尾段和原论文测试仍未用于调参。
+
+### 在已经查过资料的基础上学习下一问
+
+固定自动检索实际走过的路径。重新计算每个时点从当时概率出发、单独增加一项已发布读数的改变量和收益。较早部分用当时可用的常规背景，拟合后段用已对账的自动背景。共有 949 与 1,062 个能逐一还原的记录，涉及六项，死亡率只保留为负对照。通过日期和成熟时刻检查，早段信息不能越过拟合段首日，拟合反馈不能越过下一段首日。先测试按早段经验直接追加第一名，按任务合计净多错 10.33 次。各处纠错数均先在同一训练种子下相减再对三种子求均值，可能为小数。
+
+在原档案中将 2,948 项带任务的测量字段编入查询目录。先用较早历史筛选有至少 12 次响应、半布里尔分数降低且净纠错非负的测量。到第二次问时才要求两期分别满足条件。仅 116 项能通过。把拟合段的收益基准恢复到常规背景时，有 206 项在该段改变入选状态。不能因为在两个时期中有一项能通过就认为查询有用。
+
+9B 看到时间序列摘要、目标、既有预测、已请求的资料、少数可查事例和上次可获得的历史反馈。可以停止，也可以自己提问并另外改写。问题与查询返回分开存储，首轮在两个时间段使用同样的早段经验。用语义与词项两列排序的倒数之和查档案，名次常数 60，已知代码及明确命名的合约档位用于约束。剩余不一致仍有可能。例如查询日经可能只命中其他相关基金，询问讲话可能只查到期权。只把读数作为它自己所对应的量，记录无约束第一名、实际返回量和在原表的名次。实际返回并不保证完整回答了问题。
+
+- 早段的经验用于 395 个拟合时点。初问产生 97 种不同主题，含改写共 137 条不同查询。395 次初问均未停搜。两种方式各有 394 次获准、380 次可读取。主题净多错 6 次，改写后净多错 5.67 次，直接用任务句净多错 6.67 次，按先验收益自动选题净多错 10.33 次。候选读数按原始有界步长测量，未在此处调出最终缩放。结果只用于定位和指导后续提问。
+- 在下一段，用同样的 367 个时点和初问做真实反馈、隐去和反向三个处理。反馈包含上次在拟合段整个策略的可用数、得分变化、净纠错，以及基于当时预测概率的相似性加权版本。额外显示目前提案经目录检索后实际指向的量，尚不查看当天的值。三组共用可查询目录、材料示例和选择价格，数值隐藏不能消除筛选所携带的历史收益信息。由此检验明示收益的增量。9B 做上下文学习，模型权重冻结。
+- 使用本地 Qwen3-Embedding-0.6B，按输入哈希复用已完成条目。同一问题只调一次 9B，温度为零，三个种子对应基础预测器的训练。单元测试检查指标方向、跨时段筛选、拒答、名称、合约和两张 3090 的请求去重。以下命令在本目录运行，物理 0/1 分别对应逻辑 2/3。若卡被占用则等待。
+
+```bash
+bash run.sh value_incrementbook.py training
+for part in fit cal; do bash run.sh value_incrementask.py "$part" plan; done
+gpu() {
+  local slot="$1"
+  shift
+  case "$slot" in 0|1) ;; *) return 2 ;; esac
+  bash ../event_replay7/ready_gpu.sh "$slot" "$((2+slot))" || return
+  CUDA_VISIBLE_DEVICES="$((2+slot))" bash run.sh "$@" --physical="$slot"
+}
+gpu 0 value_incrementask.py fit draft
+gpu 1 value_incrementask.py cal draft
+gpu 1 value_incrementsearch.py embed
+for part in fit cal; do
+  gpu 0 value_incrementask.py "$part" keyword
+  bash run.sh value_incrementask.py "$part" seal
+  gpu 0 value_incrementask.py "$part" embed
+done
+bash run.sh value_incrementsearch.py feedback
+bash run.sh value_incrementevolve.py cal plan
+gpu 0 value_incrementevolve.py cal 0
+gpu 1 value_incrementevolve.py cal 1
+gpu 0 value_incrementevolve.py cal keyword
+bash run.sh value_incrementevolve.py cal seal
+gpu 0 value_incrementevolve.py cal embed
+```
