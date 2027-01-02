@@ -5338,3 +5338,68 @@ bash ../event_replay7/ready_gpu.sh 0 2
 CUDA_VISIBLE_DEVICES=2 bash run.sh value_listorder.py common embed --physical=0
 bash run.sh value_listorder.py common finish
 ```
+
+### 学习什么值得查，何时采用个体相对整体的偏差
+
+在考察这一版的校准期预测之前确定以下规则。训练期的校准数据已经被很多候选用过，留作开发和比较。末段仅落盘预测。每次实验固定基线与温度为零的 9B，生成只做一次，正逆顺序属于不同输入。三个种子来自基础预测器。这里的学习是按先后反馈改写提问和拟合行动收益，未更新语言模型参数。
+
+1. 按问题、待核对的类别与目的置换顺序，另做一次完全相反的排列。真实组给初稿、实际返回对象和前两段回放的收益，隐藏组移除收益，错配组在同一任务同一目录内将数字循环错配，只有一项时不计错配证据。先问测量，看到实际返回的字段名后再写定位具体对象的词。允许沿用、放弃或提出目录外的问题。收益为相似历史状态加权的半 Brier 损失减少量乘 1,000，同时标出按三个种子平均的净改对数。定位对象的反馈是加入个体偏差相对读整组均值的额外收益。每个对象都使用相同规则。
+2. 主要版本要求两种顺序都找到同一项才允许购买。对当前预测第一类和最需核对的另一类，只用训练后段已经揭晓的收益评估候选，计入失手与回退。每个时点至多买一项。方向和更新幅度依靠更早数据逐块学习。在最新一段出现前不看它的值。未订、未命中、未采纳均保留原预测。另设有候选必买、无候选则由自动检索代购、去掉采纳关卡和延迟一小时。对无技能的负对照从始至终不训练。
+3. 同时给出不受候选限制的自动版、同日版、同日同资料库版、同日同测量版及同一实际回执只用均值或个体的对照。机会成本按付费请求及扫描上限核对，另外报告实际有效记录数。比较真实交付时，只有同日同资料库两方命中且有效记录数相同时都允许更新，其余两方都保留原预测，分母仍为所有时点。此项有交付后条件，只作机制解释。遮蔽组沿用日期、索引、发行方、所选列、可用性、记录数与计费日志，隐藏实际数值，不能据元数据改概率。
+4. 把选题反馈与写词反馈组成四格，另将选题或写词替换成同样能看历史得分的数值排序，形成第二组四格。报告主效应与交互，按同一时间块同时重采样所有组，六项合并校正。直接比较的 22 项另成一组，次要比较另列。所有种子、时点和任务保留，不能按搜索成功或预期获益人工筛选。完整结论还要考虑全研究反复筛选、额外训练提示成本和旧方案，单轮区间不能消除这些因素。
+
+```bash
+bash run.sh test_feedbackplan.py
+bash run.sh test_localmenu.py
+bash run.sh value_localpay.py PFM
+bash run.sh value_localpay.py sectors
+bash run.sh value_localpay.py bulletin
+bash run.sh value_revising.py common instrument prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py common instrument compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py common instrument embed --physical=0
+bash run.sh value_revising.py common instrument finish
+bash run.sh value_revising.py common subject prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py common subject compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py common subject embed --physical=0
+bash run.sh value_revising.py common subject finish
+# 分区下载成功并产生完整性凭据后，再执行分区和联合部分
+bash run.sh value_zoneeditions.py build
+bash run.sh value_validviews.py AFM
+bash run.sh value_localized.py AFM
+bash run.sh value_localpay.py AFM
+bash run.sh value_inquiry.py expanded prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_inquiry.py expanded compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_inquiry.py expanded embed --physical=0
+bash run.sh value_inquiry.py expanded finish
+bash run.sh value_listorder.py expanded prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_listorder.py expanded compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_listorder.py expanded embed --physical=0
+bash run.sh value_listorder.py expanded finish
+bash run.sh value_revising.py expanded instrument prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py expanded instrument compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py expanded instrument embed --physical=0
+bash run.sh value_revising.py expanded instrument finish
+bash run.sh value_revising.py expanded subject prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py expanded subject compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_revising.py expanded subject embed --physical=0
+bash run.sh value_revising.py expanded subject finish
+bash run.sh value_localmenu.py menu
+bash run.sh value_localtrial.py cal
+bash run.sh value_localtrial.py review
+bash run.sh value_localtrial.py factor
+bash run.sh value_localtrial.py details
+```
+
+站点、行业和已核对口径的周报这一批，选题 360 条独立提示，写词 586 条请求去重为 418 条。真实反馈 120 次选题看到 52 次 NEW，其中 36 次出现了已有字段的完整名称，12 次要求的是流感阳性率。沿用原命令语义，NEW 暂不作为命中。正反两个顺序下找到同一测量的有 20/60 个规划问题，最终定位同一对象的为 13/60。隐藏两步反馈时分别为 44/60、34/60。它们是可覆盖性诊断，不是成功率或 F1。在读校准期效果之前另检查能否不改写原回答，按目录核对 NEW 命令，防止将命令格式与实质检索能力混淆。
