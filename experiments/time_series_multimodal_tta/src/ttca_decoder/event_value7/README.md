@@ -3938,3 +3938,33 @@ bash run.sh value_setread.py inference
 ```
 
 逐题与申请记录在 `release_library/tests`。每项宏 F1、κ、平衡准确率和 AUROC 见 `trials/setquestions/cal/summary.csv`，三种子见同目录 `seed.csv`。逐项及七项配对检验见 `diagnosis/contrast/setquestions/mechanism/paired.csv`。本次没有打开训练尾段及原验证、测试标签。
+
+### 从预测收益改为学习资料支持的方向
+
+在已结算的两段历史中对齐同一个问题。纽约的区域预报、地面观测、公开文件中，早晚请求原始累计收益的相关分别为 −0.528、−0.621、−0.517。加上早期的采纳规则后依次为 −0.472、−0.569、−0.562。改用按测量先验排名并扣除原预测可解释部分后，与分类概率残差的关联方向，早晚分别相关 +0.597、+0.543、+0.245。只按以往收益排问题容易忽略这种差别。其他任务并不全部同向。逐服务描述在 `concepts/transfer.csv`。多个问题高度相关，不能视为独立样本。跨任务同段相关只供诊断，未交换待评估时点的真实类别。
+
+1. 只在最早历史中按时间分两段，隔离边界。真实组看每条历史度量在两段中更支持哪一类，隐藏组只看度量名，错配组循环移动两段的方向，空白组保留档案说明和已有背景。每个条件 74 次，包括 56 次指定一类档案探查，18 次自行选档案。第一步只能写 2 至 8 词的主题，没有可执行条件。第二步另起上下文，仅给目标、选题与记录说明，至多写 4 个关键词或测量名，并区分支持与反对。完整的历史反馈不出现在第二步。
+2. 每个账本都保留拒绝。296 次中有 154 次停止。142 次有选题，需 106 条不同的写词提示。真实、隐藏、错配、空白各有 22、23、24、24 条完整提案，都只覆盖三个天气任务。36 次期货题在写词时全停。训练探索只补前次拒绝的部分。154 个空选题重新给出候选，未完成的 203 处需 109 条不同的写词提示。实时策略仍可不搜及读后放弃，强行补提只在训练时发生。
+3. 探索后各有 58、51、56、57 条可用。71 条长度超限，3 条在正反两侧重复同一词，均不执行。查询正文允许任意单个英文词。仅自动参照的词表由最早起步段中最多 256 个常用词组成。数值观测保留各字段统计的可用数和整组数据条数。额外查询引出的 6 个新词项按原任务的时钟增补，其余复用既有记录。前两次向量清单共新增 949 和 24 个向量，后者直接用了已有的另两个。
+4. 对 72 个不同的档案、主题、所取字段组合，按题义与时段描述逐条编码。测到核心量 15，相关代理 16，时间、对象或聚合方式不匹配 12，仅能证明正文提及 29。例如全天成交量不能证明早盘放量，行业均值未测到行业间分化，利率一词不足以证明某家央行作出了决定。真实组的 58 次里，直接对应 6，代理 13，错配 14，提及 25。标记只供解释，是一次研究过程中的语义核对，没有独立人工标注，不参与筛选、训练或预测。词表、输入及读数的散列另存，避免更换问题后复用这些判断。
+
+```bash
+bash run.sh value_topiccheck.py
+bash run.sh value_topiccredit.py plan
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_topiccredit.py write --physical=0
+bash run.sh value_topiccredit.py count
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_topicterms.py write --physical=0
+bash run.sh value_topicterms.py seal
+bash run.sh value_topicbank.py build
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_topicbank.py encode --physical=0
+bash run.sh value_topicbank.py match
+bash run.sh value_topicbank.py acquire
+bash run.sh value_topicoffer.py plan
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_topicoffer.py idea --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_topicoffer.py terms --physical=0
+bash run.sh value_topicoffer.py seal
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_topicmore.py embed --physical=0
+bash run.sh value_topicmore.py merge
+bash run.sh value_topicaudit.py
+bash run.sh test_topiccredit.py
+```
