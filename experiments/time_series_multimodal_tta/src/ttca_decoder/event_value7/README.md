@@ -3850,3 +3850,36 @@ bash run.sh value_releaseauditseq.py
 bash run.sh value_leadfeedback.py
 bash run.sh test_release_answers.py
 ```
+
+### 实际问过的记者会和市场问题
+
+按[2019](https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm)、[2020](https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm)和[2021](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm)的官方会议索引，只取明确链接的记者会逐字稿。校验每一页日期、页码、记者会名称和最终版标记。25 份 PDF 共 646 页，保留 1,262,143 个清洗后字符，另从已有正文索引取 32 份公开讲稿。记者会日期、网页应答的文件修改时间、PDF 创建和修改时间分别存储，取后三者最晚者再延迟一天，只有严格早于当前时钟才开放。另外再延迟一周对照。最终稿的首次公开时间不能由元数据精确证明。以[2020 年 4 月 29 日那场](https://www.federalreserve.gov/mediacenter/files/FOMCpresconf20200429.pdf)为例，这个文件的修改信息是 5 月 14 日。模型无权在开会当天读到它。
+
+原 395 次问题中 21 次问到 Powell 的逐字稿。16 次能给出完整记者会档案，只涉及 4 份不同文本，会议距请求的中位数 33.67 天。额外延时一周仍为 16 次、4 份，间隔中位数 48.17 天。4 次仅有讲稿，1 次要求实时逐字稿，均不计。这是全文可查性，不能据此推断正文肯定存在所问的观点，也不能把完整正文和实时消息混用。
+
+按[研究窗口开始前的公开行业基金清单](https://www.sec.gov/Archives/edgar/data/1064641/000119312519019003/d685543d485bpos.htm)，在[固定版本分钟档](https://huggingface.co/datasets/syncster-data/historical-market-data/tree/eff0dac55d843b3b83caec819efa213021a3e3e5)补 11 只行业基金和 ES、NQ 两条连续期货。传输采用目录和大文件独立连接及分片校验，失败后只续传缺少的分片。两次抓取的参数和来源版本一致。使用截止 2020 年的两个时制下的五分钟价格变化与独立快照交叉校时。能够同品种比较的 6 个序列中每个都是零偏移相关最高，其他 7 个行业基金沿用同表时钟。使用在收盘前 20 分钟结束的窗口，额外提前 60 分钟作敏感性比较。只用日内点差和活动度，连续合约不能回答指定到期合约的结算、持仓和实时订单簿。来源可能事后调整。两项金融均有 680 个非起步时点，行业基金可查 679 个、期货可查 680 个。最初整段时钟要求所有记录均能匹配，会因 62 条起步记录而排除整个服务。后续按时钟逐条左连接，起步记录不补值，已建气象索引保持原散列。
+
+### 按日重用的群体查询
+
+生成新特征已有 [CAAFE](https://arxiv.org/abs/2305.03403)、[FeatLLM](https://arxiv.org/abs/2404.09491)，用语言模型探索因子已有 [AlphaAgent](https://arxiv.org/abs/2502.16789)。这轮考察更具体的问题。在同日同一份开放公告或行情表里，模型能否通过定义要找的**一组相符记录**、分母和统计量，使只有一个读数的请求优于同等预算的机械筛选。需要分清多行返回的成本、自动选题、写具体条件、选择放弃、读后采纳和实际收益的作用。不能把生成条件本身作为创新已成立的证据。
+
+同一聚合语法用于所有任务。新闻按正文中任意词的实际出现次数检索，词语共现只限一份文件内，不据此证明事件真的发生。数值表按同一截止时间、地区和生效期取记录。允许至多三个比较并且可以统计比例、平均、极值、极差和标准差。一个时点有可观察记录但没有一行满足，比例为零。没有可观察分母时没有返回。对数金额等名称以 `value_asksets.py` 中的单位为准。对照还要保留服务、时点、扫描条目数及未命中。仅通过白名单解释器执行表达式，动态生成的文字不能作为通用程序执行。
+
+1. 五类资料在已结算的最早前缀中按实际可见性开放，原负对照不训练。初始提问不使用反馈。讲明预测目标、常规资料、相互混淆的类别和候选档案的度量含义，允许放弃。每组候选分别询问普遍程度、强异常及分化。气象 54 项、金融 108 项、阳性率 6 项。这是离线候选生成量。
+2. 在物理 0 号 3090 上，168 个初始选题提示，105 次停止。其余 63 条只需再生成 47 条去重的检索条件。最初严格语法成功 37 条、其余 26 条不符。以 `release_library/tests/initial.csv` 为准。运行日志里通用关键词格式检查不认识该专用表达式，不用其状态统计代替实际解析。
+3. 所有结果都是原训练期实验，审批边界和指标沿用开头的约定。以下命令中的 GPU 对应本机物理 0 号 RTX 3090，需先检查空闲情况。首次数据收集后加 `--offline` 可仅校验本地文件。
+
+```bash
+bash run.sh value_pressfiles.py
+bash run.sh value_confarchive.py
+bash run.sh value_confrequests.py
+bash run.sh value_industryfiles.py
+bash run.sh value_industryclock.py
+bash run.sh value_eventrows.py
+bash run.sh value_eventjoin.py
+bash run.sh value_asksets.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_asksets.py topic --physical=0
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_setwords.py write --physical=0
+bash run.sh value_setwords.py seal
+bash run.sh test_setquery.py
+```
