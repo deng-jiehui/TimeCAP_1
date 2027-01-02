@@ -3286,7 +3286,7 @@ bash run.sh value_issuefactor.py components
 
 前面的单篇检索曾把「有降水」当成「符合原题的雨」，以及把「波动率有变化」当成指数跨过了指定界线。为分开这两件事，复用原始发行与成交记录，恢复本次截止之前能核实的量级、期限、地理位置和方向。资料由人工编写的公开数据适配器扩充。所有检索者都能看到新的索引。制作这批资料不能归为 9B 自主发现，也不使用任何结果标签。
 
-1. 从原有的 [IEM 预报归档](https://mesonet.agron.iastate.edu/request/afos.phtml) 读取三处气象局发布的完整站点预报。过去只解析每份公报中一处站点，这次展开 30 处。核对归档、报头、办公室和站点时间，取最晚值加 30 分钟。另查再延后一小时。严格早于时点且不超过一天。同一站点的同一发布时间若有冲突则不返回。按[美国气象局的预报格式说明](https://www.weather.gov/media/notification/dir/PFM_Specifications.pdf)保留 12 小时降水量上下界和整段降水概率。区间按印刷时间结束。3 小时降水类型是时点快照，缺某种代码只表示未提及。累计量只保留完整数值和真实重合时长，禁止按比例截取再当成当地观测。
+1. 从原有的 [IEM 预报归档](https://mesonet.agron.iastate.edu/nws/text.php) 读取三处气象局发布的完整站点预报。过去只解析每份公报中一处站点，这次展开 30 处。核对归档、报头、办公室和站点时间，取最晚值加 30 分钟。另查再延后一小时。严格早于时点且不超过一天。同一站点的同一发布时间若有冲突则不返回。按[美国气象局的预报格式说明](https://www.weather.gov/media/notification/dir/PFM_Specifications.pdf)保留 12 小时降水量上下界和整段降水概率。区间按印刷时间结束。3 小时降水类型是时点快照，缺某种代码只表示未提及。累计量只保留完整数值和真实重合时长，禁止按比例截取再当成当地观测。
 2. 从[已有的 SPY 成交档案](https://huggingface.co/datasets/syncster-data/historical-market-data/tree/eff0dac55d843b3b83caec819efa213021a3e3e5)恢复价差。每分钟、同一合约到期日、同一方向，按同期基金末价上下 0.5%、1%、2% 找到包住待查位置的两档相邻行权价。两侧的绝对距离均不超过现价的 0.5%，档间距至少为 0.1%。权利金差除以行权价差，按方向统一符号，超出 [0,1] 的打印记录单独计数并排除，不截断。可用 3,016,073 组，剔除 1,556 组。上下两个方向再按相同分钟和到期日配对，使用离截止至少 20 分钟的 30 分钟窗口。只有两次以上配对且窗口末 5 分钟有记录才用。采用最近有资料的一种到期日，另测数据多延迟 60 分钟。基金与指数、盘中与收盘、同分钟与同一时刻、成交价差与跨界概率均需区分。
 3. 原始档案只在本地。99 份气象压缩包中，5 次发行因报头时间不合被排除，其余 241,676 个站点块中保留 241,638 个，36 个时钟不确定、2 个分段异常。在两种时延口径共形成 64,137 条站点候选和 3,612 条期权候选。一个材料可以出现在不同查询中，这些数不是独立样本量。两类适配器均未使用已发生的结算结果。
 
@@ -3536,7 +3536,7 @@ bash run.sh value_incrementcontrol.py inference
 
 依据首轮问题中出现的区域定量降水、机场观测和液态降水的需求，独立检索原始公报。新资料对所有候选和自动对照开放。额外试查的 IEM 高空预报接口没有稳定返回所需年份记录。逐分钟地面站整月包也不能证明按分钟向当时用户提供，因此没有将它们算作实时证据。
 
-- 用 [IEM 历史公报](https://mesonet.agron.iastate.edu/request/afos.phtml) 拉取完整的 `QPFPFD` 和地方气候报告。每 120 天独立封存，读取时先校验来源、日期、原 ZIP 片段、正文散列和归档记录编号。同名不同内容单独保留。抓取范围由原始训练期时钟确定，不使用标注和预测。只向已公布信息查证。早些年的站点坐标用归档目录中有建档日期的站点，坐标回溯仍有不确定性。
+- 用 [IEM 历史公报](https://mesonet.agron.iastate.edu/nws/text.php) 拉取完整的 `QPFPFD` 和地方气候报告。每 120 天独立封存，读取时先校验来源、日期、原 ZIP 片段、正文散列和归档记录编号。同名不同内容单独保留。抓取范围由原始训练期时钟确定，不使用标注和预测。只向已公布信息查证。早些年的站点坐标用归档目录中有建档日期的站点，坐标回溯仍有不确定性。
 - [WPC 当时的编码规则](https://www.wpc.ncep.noaa.gov/qpf/about_qpf.shtml)把分隔的六位数解为北纬和西经，均以 0.1 度为单位。取 0.01、0.25、0.5、1.0 和 1.5 英寸五档的预报等值线，每个站点用四条正交射线判断最近交点朝向，彼此矛盾、恰在边界或高低档不相容时置缺。近似距离按局部等距圆柱投影计算。不用虚构直线闭合跨出地图的曲线。所报为降水当量预测，可能包含降雪，不能直接等同于原任务的降雨。该编码后来已[停止发布](https://www.weather.gov/media/notification/pdfs/scn18-07wpc_qpf_pfd.pdf)。
 - 分开核对 IEM 归档产品名、WMO 报头和当地签发时钟。三者相差不超过两小时，取较晚者再等半小时。时钟为估计延迟，缺少原始到达记录。单独核对印刷有效期和每个 24 小时时段的终点，早于截止才允许查询。数字档案与已购区域图片包含相同预报成分，不能直接计作独立新信息。
 - 本目录下运行 `bash run.sh value_rainwire.py`，归档完整时可加 `--offline` 校验。运行 `bash run.sh value_isohyets.py` 解析已收齐的讨论。下载中可加 `--partial`，对已完成的分包只校验。
@@ -4021,7 +4021,7 @@ bash run.sh value_topicunion.py diagnose
 旧方向法第二步中标普有 92 个允许下单的时点，却没有一个获准追加。标普的行业活动和期货两条问题在前向历史产生了 +0.289 和 +0.467 的累计概率收益，但两条都平均每种子净多错 1/3 个分类。日经反复查利率一词，39 次购买中 38 次保留，1 次改变概率，0 次改类。流感阳性查机构缩写两次，都保留了原预测。于是先修订可查的事实，再做训练。
 
 - 从已有的 [固定版本分钟档](https://huggingface.co/datasets/syncster-data/historical-market-data/tree/eff0dac55d843b3b83caec819efa213021a3e3e5) 恢复美国开盘前、开盘后和截止前各一小时。常规方案最后一段结束于收盘前 20 分钟，延迟方案再向前移一小时，提前收盘日按实际时钟。每段首尾五分钟各有成交记录并覆盖至少 30 分钟才出数。期货只用日内点数，基金用对数百分比。成交量相对过去二十个同窗口的中位数。680 个开市时点，ES 和 NQ 盘前合格 674 和 666 个，开盘后一小时 680 和 670 个。科技行业基金原档没有同等覆盖的盘前时段。11 个行业与标普基金齐备时才计算行业离散程度、涨幅领先比例和相对表现。开盘后 680 个，收盘前 679 个。价格和成交量不能回答机构的真实订单方向。价格来源存在事后整理的限制。
-- 对应 [逐站点原文](https://mesonet.agron.iastate.edu/request/afos.phtml) 和 [预报矩阵格式](https://www.weather.gov/media/notification/dir/PFM_Specifications.pdf)。按发布版本、站点、可用时间、预报起止和原始正文散列校验。最初只接受唯一的完整 12 小时段，结果恰好全部拒绝。逐一核查发现每个目标日都有两段。保留该诊断记录，另按前后半日分别恢复各自的 12 小时概率和总量区间，逐行还原先前全天均值、峰值。对温湿度和现象等级，每半日须四个三小时间隔的时刻齐全，缺失不记无雨。常规时间三地共 32,076 个站点窗口，两段与八个快照都齐全的 32,050 个。在按预测时点左连接后，纽约、旧金山、休斯敦分别有 15,495、12,444、3,111 条站点记录。其中前后两段概率不同的分别为 10,463、3,521、1,857 条。这些计数只说明测量能力，不能当作准确率提高。
+- 对应 [逐站点原文](https://mesonet.agron.iastate.edu/nws/text.php) 和 [预报矩阵格式](https://www.weather.gov/media/notification/dir/PFM_Specifications.pdf)。按发布版本、站点、可用时间、预报起止和原始正文散列校验。最初只接受唯一的完整 12 小时段，结果恰好全部拒绝。逐一核查发现每个目标日都有两段。保留该诊断记录，另按前后半日分别恢复各自的 12 小时概率和总量区间，逐行还原先前全天均值、峰值。对温湿度和现象等级，每半日须四个三小时间隔的时刻齐全，缺失不记无雨。常规时间三地共 32,076 个站点窗口，两段与八个快照都齐全的 32,050 个。在按预测时点左连接后，纽约、旧金山、休斯敦分别有 15,495、12,444、3,111 条站点记录。其中前后两段概率不同的分别为 10,463、3,521、1,857 条。这些计数只说明测量能力，不能当作准确率提高。
 - 执行顺序如下。计算耗时分别约 5、63、37 秒，基础表和核查程序都不使用标签。
 
 ```bash
@@ -5279,7 +5279,7 @@ bash run.sh value_transferaudit.py
 
 ### 补充有明确地域和时效的原始分区公告
 
-按最近一轮调查的问题，区分站点、覆盖范围和区域条件。逐期获取 [IEM 历史档案](https://mesonet.agron.iastate.edu/request/afos.phtml) 的整份区域预报矩阵，保存未修改的八位字节、请求参数、内容摘要和每一地区原段。地域码沿用当时的预报区，纽约曼哈顿 NYZ072、旧金山 CAZ006、休斯敦市对应当年的哈里斯县 TXZ213。尤其不能按单词 HOUSTON 直接选择 TXZ163。参考[美国气象局 2012 年的区域说明](https://www.weather.gov/media/notification/pdfs/scn12-31hgx_zone.pdf)和[后续调整](https://www.weather.gov/media/notification/pdfs/scn18-15hgx_zones.pdf)。地域范围依然可能与市界和点观测不同。
+按最近一轮调查的问题，区分站点、覆盖范围和区域条件。逐期获取 [IEM 历史档案](https://mesonet.agron.iastate.edu/nws/text.php) 的整份区域预报矩阵，保存未修改的八位字节、请求参数、内容摘要和每一地区原段。地域码沿用当时的预报区，纽约曼哈顿 NYZ072、旧金山 CAZ006、休斯敦市对应当年的哈里斯县 TXZ213。尤其不能按单词 HOUSTON 直接选择 TXZ163。参考[美国气象局 2012 年的区域说明](https://www.weather.gov/media/notification/pdfs/scn12-31hgx_zone.pdf)和[后续调整](https://www.weather.gov/media/notification/pdfs/scn18-15hgx_zones.pdf)。地域范围依然可能与市界和点观测不同。
 
 对三个发布机构使用同一套 [AFM 规范](https://www.weather.gov/media/notification/dir/AFM_Specifications.pdf)，将归档时间、报头、签发和地区行的最晚时刻另加 30 分钟。时间不一致超过两小时、错报头、重复行或无法对齐时段均拒绝。前 60 小时三小时表里的天气类型是各时刻的快照，十二小时的降水概率和累计量按结束时刻记录，不能当同一小时的概率。保存全量原文，索引只解析三小时步长的部分。缺报保留查询回执，未从邻近地区补齐。原档案不能保证真实送达时刻。第一批 14 天抽查得到 49 份休斯敦地区和 149 份纽约地区公报，旧金山返回空档。获取过程没有读取预测标签。
 
@@ -5309,4 +5309,32 @@ bash run.sh value_peerfeeds.py sectors
 bash run.sh value_peerfeeds.py bulletin
 # 完整分区档案建立后执行
 bash run.sh value_validviews.py AFM
+```
+
+### 同一份外部公报中该看什么，先查无反馈的提问能否复现
+
+候选的定义是测量和对象。单份公报内只能把单位、发布时间和有效期完全相同的记录当成同组，个体偏差用它减去其余对象的均值。若只有一份可比记录，联合读法只用公报均值。均值、只看个体、只看偏差、均值加偏差都使用相同的时间顺序、常规信息和有界更新。历史分成最早的拟合期、初次反馈、再次反馈、学习何时付费和保留原预测四段，每次只使用在新一段开始前已揭晓的答案。最后一段不进入选题反馈。站点、行业、周报分别形成 540、528、6 个可回放的候选，周报不混用不同统计口径。死亡率只保留作负对照。
+
+9B 在没有奖惩数字时先写 60 份提问。这里的提问按任务、待核对的两个类别和三种目的组织，可跨日复用。共 12 种实际命中。另做三种倒序检查，只新增 168 次不同提示，周报只有一种对象且不重复调用。比较时固定模型、资料和参数。
+
+- 只倒转对象顺序，两个金融任务 36/36 次均更换目标基金，其中 28 次选了新首项。天气 18 次均未变更目标站点。只倒转测量顺序，金融有 11 条右侧只写了基金代码，被预先定义的两词解析器拒绝。在原规则下可解析的 25 条中有 20 条更改了测量。日志内通用解析器的 invalid 不适合这套双字段格式，以上计数取自配套解析器及最终落点。
+- 语义最近也可能找错。用基金成交额代理回答净流入，或用肺炎及流感死亡比例回答标本阳性率，均不能作为这些事件已发生的证明。把初稿及实际返回项同时展示给下一轮，可据此改问或拒绝。倒序实验只检验选题的稳定性，不产生预测精度证据。
+
+```bash
+bash run.sh test_localized.py
+bash run.sh value_localized.py PFM
+bash run.sh value_localized.py sectors
+bash run.sh value_localized.py bulletin
+bash run.sh value_inquiry.py common prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_inquiry.py common compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_inquiry.py common embed --physical=0
+bash run.sh value_inquiry.py common finish
+bash run.sh value_listorder.py common prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_listorder.py common compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_listorder.py common embed --physical=0
+bash run.sh value_listorder.py common finish
 ```
