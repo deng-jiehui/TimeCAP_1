@@ -4707,3 +4707,37 @@ bash run.sh value_funneltrial.py details
 bash run.sh value_funnelmerge.py cal
 bash run.sh value_funnelmerge.py compare
 ```
+
+### 按实际提问补齐附件并核对错配
+
+将已取得的 25 份会议纪要按页切成 11,014 个可定位的段落，记录会议、页号、起止位置、哈希、版本、发布时间和可用时间。和既有的 45,809 条文章及公告按同一种方式查标题、定位原文。共 17,648 种标题向量。只新增缺少的 9,687 个向量。每个时间点只允许当时合格的标题参与匹配，标题相同取最新版本，附件保留发布后 30 天内时间合规的最新一份。普通文档窗口沿用 14 天。档案版本和实际发布时间仍有差异风险。补库覆盖检查只用实际提过的 240 个位置、71 个不同非空主题。
+
+| 标普原请求查会议纪要 | 日期数 | 缺附件时首位为发布通知 | 补库后首位为附件 | 实际不同附件 | 再多等 7 天时命中 |
+|---|---:|---:|---:|---:|---:|
+| 拟合前段 | 229 | 62 | 152 | 8 | 118 |
+| 拟合后段 | 154 | 39 | 77 | 4 | 59 |
+| 校准 | 148 | 47 | 97 | 6 | 73 |
+
+这条具体查询在 97 个有可用附件的校准时点都找到原文。但问「利率决定」时也有 24 次把纪要放在第一位，问「会后声明」时有 15 次。纪要可以涉及利率，但不等于当次决定或声明。不能把强制给出首项当成每次都有相符的信息。覆盖检查不评价预测精度。
+
+改为只查上次截止到这次截止之间新到的版本，左闭右开。相邻两个目标的可用时间相同，第二个目标无新增资料，仍保留在计分中。首轮索引遇到纽约 1 处、旧金山 8 处相同截止，已用 `value_issuenext.py` 显式处理，沿用原有前两段索引。已通过基础预测器检验的六项，拟合前、拟合后和校准各有 1,545/1,587、1,025/1,062、1,006/1,025 个目标有新资料。每个任务内，一个版本只能在一个区间出现。两个市场任务可能查阅同一份材料。校准中每个市场任务只有五次新到的纪要。负对照仍只用原有预测。
+
+选题者根据最早时段有支持的标题实例、过去问题和有无真实反馈，自由写必须匹配的标题词和可选排除词。查无结果不会用近义材料填充。对当时命中的具体正文，再让另一次独立提问写支持和反对的检索词，可写未展示的词。选题的反馈是同一标题条件下，两个前后时间段均同向的正文词与预测残差关联强度。词的反馈按早、晚两段分别报告。例子与可见词按覆盖数选，反馈值另设隐藏、错配对照。该方法只改变模型在训练中所见的反馈和检索策略，生成模型本身权重冻结。
+
+```bash
+bash run.sh value_appendices.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_appendices.py embed --physical=0
+bash run.sh value_appendices.py finish
+bash run.sh value_issuequery.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_issuequery.py embed --physical=0
+for phase in early fit cal ; do
+    bash run.sh value_issuequery.py "$phase"
+done
+bash run.sh value_issuenext.py early fit cal
+bash run.sh value_issuelexicon.py
+bash run.sh value_issueask.py prepare
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_issueask.py subject --physical=0
+bash run.sh value_issueask.py terms
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_issueask.py phrase --physical=0
+bash run.sh value_issueask.py finish
+```
