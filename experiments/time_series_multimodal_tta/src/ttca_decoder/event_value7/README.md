@@ -6437,3 +6437,24 @@ bash run.sh test_clueanchor.py
 bash run.sh test_wireeffect.py
 bash run.sh test_cluetrial.py
 ```
+
+### 给相同的一天、相同的查询种类和相同的读法定价
+
+- 先检查学习材料是否真的不同。在 1,056 个后续提问里，两个相似旧案例只要一笔显示收益不同就记一次。按显示精度比较，真实与错配回报输入有 690 个不同，其中纽约 233、旧金山 224、休斯敦 233，其余任务均为 0。真实反馈有 651 个位置出现非零收益。两个市场和阳性率在 B 中所有用于展示的收益均为 0。更换旧记录的下标无法制造反馈信息。保留同一输入的样本，但不重复生成。
+- 三个预设问题为原问题、原问题加常规摘要、原问题加两个竞争结果及规则。各自允许只读一篇、或读一篇且用同一个问题核对一个量，共六种自动动作。先用较早 B 拟合共同的采纳比例，再给 C1 决定查什么。给 C2 定价时允许再用已经到期的 C1。B 使用没有历史反馈的改写，C1 才有回报，二者不能当成相同训练条件。所有候选看到同一份提问截止时点和起始预测。在每个时点，完全相同的概率修正只给一份训练权重。统计支持不足时保持原预测。先用最终会采纳的幅度计算历史收益，再按原先的整体和相似状态收益决定查询或停止。旧金山在 B 得到两个为零的采纳比例，若按缩减之前定价，C1 有 116 个位置会出现明知不会采纳仍想订购的矛盾。现已在训练期预检排除。
+- 用相同买入时点、相同读数额度和同一采纳比例替换为上述自动动作中历史报价最高的合格动作。没有正报价时为了完成配对，按早期实际增益排序。保留自动独立决策、未经学习的自动原题、强自动起点和常规原预测。读数、新闻、审核方向分别拿掉。遮住正文时在同一时钟下重读机构、标题和发布时刻，保留预测区间和任务规则，读数按原策略处理。另将所有增量清零，逐元素检查与起点相同。
+- 训练回放全部为诊断。当前不能说明自进化搜索有稳定优势。先锁定 C1 订单，只使用较早结算的结果，不把 C1 收益用于 C1 自身决策，C2 同理。B 的回报和提供给 9B 的记录已逐条对齐。1,375 项测试通过。以下 C 阶段有待执行命令，订单和交付记录在各自文件中分别核对。实际查表同时执行所有对照，报告的在线费用按每条策略单独计，不能当成训练总费用。
+
+```bash
+bash run.sh value_clueactions.py B
+bash run.sh value_clueplans.py C1
+bash run.sh value_clueactions.py C1
+bash run.sh value_clueplans.py C2
+bash run.sh value_clueactions.py C2
+bash run.sh value_clueheader.py inspect
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_clueheader.py read --physical=0
+bash run.sh test_clueactions.py
+bash run.sh test_clueplans.py
+bash run.sh test_clueheader.py
+```
