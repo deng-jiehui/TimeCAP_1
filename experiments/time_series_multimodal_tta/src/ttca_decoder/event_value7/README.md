@@ -5535,3 +5535,44 @@ bash run.sh value_duelledger.py benchmarks
 bash run.sh value_duelledger.py AFM
 bash run.sh value_duelledger.py close
 ```
+
+### 让模型学会改问，并自行确定参照对象
+
+共 20,790 个历史可训练的两条记录组合。对照编号按真实档案记录生成。不把它们当成独立样本。按目标任务的当前预测及最有可能的另一个类别形成问题，有三种提问角度。先训练整个提问库再按预测状态调用，9B 不会看到这个时点买回来的数值后才决定是否购买。
+
+- 第一次 60 个草稿中有 33 次停止，22 次标 NEW，5 次直接进入语义查找。标 NEW 的结果存在完整已知标题，所以复用原始回答，在检索反馈中展示唯一连续完整的标题。标题作为候选，不能把匹配到标题当成实际命中。第一次提示预检时已将 S&P 500 US cash stock index 的全称与题目中的 S&P 500 US stock index 对齐，同时禁止把行业基金、日经指数或同名邻县当成目标。预检时未产生模型回答。
+- 训练时按初次草稿返回的内容修订提问。相似预测下的平均半布里尔收益减去同期保留原预测与自动搜索中较好的平均收益，按 1,000 倍显示，数值越高越好。第一段没有早期搜索业绩，可与不搜索比。第二段有用第一段业绩定价的自动搜索。这里的自动对照按资料库分别计算。先看同度量内所有可比组合的均值决定查什么。随后写词时只能看到实际返回的标题及其中每个对象在不同配对下的平均收益，不能偷看最优配对。为减少同名错误，接受的两个主体各自必须含实际名称或代码及属性，参照地点、行业基金不得自称目标。其他不清楚的条目保留未解决状态。这个查找动作有实名要求，保留开放的选题词并记录落在库外的问题。
+- 预先规定主组为两步都看真实反馈。分别与完全相同常规预测、不再追加检索、不限提问的强自动、相同日期自动、同日同档案自动、同日同度量自动、遮蔽、强制查、强制用和原草案比较。另查延迟、未找到、角色缺失和交付不等。所有组保留全样本，遮蔽保留时间、主体、来源、命中、元数据及计费，不能使用数值或其衍生分数。
+- 两组四格表分开检验给模型看历史得失与让模型代替数值排序。第三组按同一天同一资料库同时拿到两项才能用，未满足条件的两边都回退，只用于解释。提示重复只算一次。无论谁选，读法、上限和后验回退完全相同。评分、查询和报告口径固定后在本轮探索性校准期比较，不对原验证或原论文测试评分。
+
+原定付款决策与选题绑定时，在真实、遮蔽、错配反馈下分别有 59、54、56 个位置停止。真实组唯一非停止的提问指向实验室阳性率。写出的两个对象是指标标题与同一实验室，无法分辨两个版次。该组没有可付款的对象对。保留原结果，追加训练提案阶段与真实消费分开的对照，仍按原规则定价和采纳。两次提问的共同生成结果复用。第二轮仅更改提出选题的要求，不重新计算已有的数值排序和草稿对照。临床实验室和行业指数错配需要分别保留。按通用检索输出格式解析时含竖线的双查询会标为 invalid，独立核算以双记录协议对未改动的原输出复核后的状态为准。语义错配与输出格式失败应分别报告。
+
+```bash
+bash run.sh test_pairedterms.py
+bash run.sh value_pairbrief.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairbrief.py compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairbrief.py embed --physical=0
+bash run.sh value_pairbrief.py finish
+bash run.sh value_pairlessonsseq.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairlessonsseq.py compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairlessonsseq.py embed --physical=0
+bash run.sh value_pairlessonsseq.py finish
+bash run.sh value_pairedterms.py prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_pairedterms.py compute --physical=0
+bash run.sh value_pairedterms.py finish
+bash run.sh value_nominatebefore.py proposal prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_nominatebefore.py proposal compute --physical=0
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_nominatebefore.py proposal embed --physical=0
+bash run.sh value_nominatebefore.py proposal finish
+bash run.sh value_nominatebefore.py writer prepare
+bash ../event_replay7/ready_gpu.sh 0 2
+CUDA_VISIBLE_DEVICES=2 bash run.sh value_nominatebefore.py writer compute --physical=0
+bash run.sh value_nominatebefore.py writer finish
+```
